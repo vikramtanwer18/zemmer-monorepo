@@ -73,15 +73,13 @@ export async function signInWithOtp(
   await page.goto("/sign-in");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
+  const sentAfter = new Date(Date.now() - 1000);
   await page.getByRole("button", { name: "Sign in" }).click();
+  // The code is emailed as soon as "Check it's you" opens (no button to press).
   await expect(
     page.getByRole("heading", { name: "Check it's you" }),
   ).toBeVisible();
-  const sentAfter = new Date(Date.now() - 1000);
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  await expect(
-    page.getByText("We've emailed you a 6-digit code"),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resend code" })).toBeVisible();
   const mail = await waitForEmail(email, {
     subject: /sign-in code/,
     after: sentAfter,

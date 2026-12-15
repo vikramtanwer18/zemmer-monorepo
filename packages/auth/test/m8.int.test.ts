@@ -1,11 +1,16 @@
 import type { AuthContext } from "@gym/core/authz";
 import { recordPayment } from "@gym/core/billing";
 import {
+  activateAiProvider,
   askCopilot,
+  createAiProvider,
+  deleteAiProvider,
   loadAiRuntimeTx,
   memoryCopilotLimiter,
   saveAiProvider,
   testAiProvider,
+  updateAiProvider,
+  updateCopilotSettings,
   type CopilotServices,
 } from "@gym/core/copilot";
 import { createLead, logLeadActivity } from "@gym/core/crm";
@@ -200,12 +205,14 @@ async function setProvider(data: {
       model: "test-model",
       apiKeySealed: box.encrypt("sk-test-123456"),
       apiKeyHint: "…3456",
+      active: true,
       enabled: true,
       supportsTools: true,
       tenantRatePerMinute: 100,
       ...data,
     },
     update: {
+      active: true,
       enabled: true,
       supportsTools: true,
       tenantRatePerMinute: 100,
@@ -873,5 +880,135 @@ describe("AI Copilot", () => {
       "platform.ai_provider_updated",
     ]);
     expect(JSON.stringify(audit)).not.toContain("sk-live");
+  });
+
+  it("several providers, one active: add, test, switch with no pause, edit, remove", async () => {
+    const admin = await platformDb.platformUser.findFirstOrThrow({
+      where: { email: "ai@platform.test" },
+    });
+    const pctx: PlatformContext = {
+      platformUserId: admin.id,
+      role: "SUPER_ADMIN",
+      permissions: new Set([
+        "platform.settings.manage",
+        "platform.tenants.view",
+      ]),
+    };
+    const pdeps = {
+      db: platformDb,
+      entitlements: noEntitlementCache,
+      secrets: box,
+    };
+    const passing = () =>
+      scriptedAiClient([
+        { content: "OK" },
+        {
+          toolCalls: [
+            { id: "t1", name: "get_number", arguments: '{"value":42}' },
+          ],
+        },
+      ]);
+    const before = await platformDb.aiProvider.findFirstOrThrow({
+      where: { active: true },
+    });
+    expect(before.enabled).toBe(true); // from the previous test
+
+    // Added beside the active one; a key/URL mix-up is refused.
+    const form = {
+      label: "OpenRouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      model: "openai/gpt-4.1-mini",
+      apiKey: "sk-or-v1-test-abcd1234",
+      timeoutMs: "30000",
+      maxTokens: "800",
+    };
+    await expectCode(
+      createAiProvider(pdeps, pctx, {
+        ...form,
+        baseUrl: "https://api.openai.com/v1",
+      }),
+      "VALIDATION_FAILED",
+    );
+    const { id, active } = await createAiProvider(pdeps, pctx, form);
+    expect(active).toBe(false);
+
+    // Can't switch to it untested; testing it doesn't touch the active one.
+    await expectCode(activateAiProvider(pdeps, pctx, id), "CONFLICT");
+    expect(await testAiProvider(pdeps, pctx, passing, id)).toMatchObject({
+      ok: true,
+    });
+    expect(
+      await platformDb.aiProvider.findUniqueOrThrow({
+        where: { id: before.id },
+      }),
+    ).toMatchObject({ active: true, enabled: true });
+
+    // Switch: the Copilot stays on and its settings move over.
+    await activateAiProvider(pdeps, pctx, id);
+    expect(
+      await platformDb.aiProvider.findUniqueOrThrow({
+        where: { id: before.id },
+      }),
+    ).toMatchObject({ active: false, enabled: false });
+    expect(
+      await platformDb.aiProvider.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({
+      active: true,
+      enabled: true,
+      tenantRatePerMinute: before.tenantRatePerMinute,
+      logRetentionDays: before.logRetentionDays,
+    });
+    expect(await platformDb.aiProvider.count({ where: { active: true } })).toBe(
+      1,
+    );
+    // The gym runtime now uses it.
+    expect(
+      await withTenant(app, A.tenantId, (tx) => loadAiRuntimeTx(tx, box)),
+    ).toMatchObject({
+      model: "openai/gpt-4.1-mini",
+      apiKey: "sk-or-v1-test-abcd1234",
+    });
+
+    // The active one can't be removed; the old one can.
+    await expectCode(deleteAiProvider(pdeps, pctx, id), "CONFLICT");
+    await deleteAiProvider(pdeps, pctx, before.id);
+    expect(await platformDb.aiProvider.count()).toBe(1);
+
+    // Editing the active provider's model: tested again before the Copilot can be on.
+    expect(
+      await updateAiProvider(pdeps, pctx, id, {
+        ...form,
+        apiKey: "",
+        model: "openai/gpt-4.1",
+      }),
+    ).toEqual({ connectionChanged: true, copilotSwitchedOff: true });
+    await expectCode(
+      updateCopilotSettings(pdeps, pctx, {
+        enabled: "on",
+        tenantRatePerMinute: "6",
+        logRetentionDays: "90",
+      }),
+      "VALIDATION_FAILED",
+    );
+    await testAiProvider(pdeps, pctx, passing, id);
+    await updateCopilotSettings(pdeps, pctx, {
+      enabled: "on",
+      tenantRatePerMinute: "6",
+      logRetentionDays: "90",
+    });
+    expect(
+      await platformDb.aiProvider.findUniqueOrThrow({ where: { id } }),
+    ).toMatchObject({
+      enabled: true,
+      tenantRatePerMinute: 6,
+      model: "openai/gpt-4.1",
+    });
+    expect(
+      JSON.stringify(
+        await platformDb.platformAuditLog.findMany({
+          where: { entityType: "AiProvider" },
+        }),
+      ),
+    ).not.toContain("sk-or-v1");
   });
 });

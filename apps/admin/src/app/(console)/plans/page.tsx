@@ -1,3 +1,4 @@
+import { minorToMajorString } from "@gym/core/money";
 import { listPlans } from "@gym/core/platform";
 import {
   ActionForm,
@@ -9,11 +10,13 @@ import {
   SubmitButton,
 } from "@gym/ui";
 import type { Metadata } from "next";
+import { inr } from "@/lib/format";
 import { services } from "@/lib/services";
 import { requireAdmin } from "@/lib/session";
 import {
   createPlanAction,
   newPlanVersionAction,
+  setPlanPricesAction,
   setPlanStatusAction,
   updatePlanFeaturesAction,
 } from "../actions";
@@ -31,6 +34,85 @@ function show(value: unknown, type: string) {
     return value === null ? "unlimited" : String(value ?? 0);
   if (type === "BOOLEAN") return value === true ? "true" : "false";
   return JSON.stringify(value ?? null);
+}
+
+const CYCLES = [
+  { cycle: "MONTHLY", label: "Monthly", field: "monthly" },
+  { cycle: "HALF_YEARLY", label: "Every 6 months", field: "halfYearly" },
+  { cycle: "YEARLY", label: "Yearly", field: "yearly" },
+] as const;
+
+/**
+ * A plan's prices (GST included). Draft: editable, blank 6-month / yearly = 10% / 20% off the
+ * monthly price. Published: read-only here (Billing → Setup changes a live price).
+ */
+function PlanPrices({
+  planId,
+  prices,
+  editable,
+}: {
+  planId: string;
+  prices: { cycle: string; amountMinor: number }[];
+  editable: boolean;
+}) {
+  const of = (cycle: string) =>
+    prices.find((p) => p.cycle === cycle)?.amountMinor;
+  return (
+    <div className="mt-6 border-t border-border pt-4">
+      <h3 className="mb-1 text-sm font-semibold">Prices (include GST)</h3>
+      {editable ? (
+        <ActionForm
+          action={setPlanPricesAction}
+          className="flex flex-col gap-3"
+        >
+          <input type="hidden" name="planId" value={planId} />
+          <p className="text-xs text-muted">
+            Enter the monthly price. Leave 6 months and yearly blank for 10% and
+            20% off, or type your own. Razorpay plans are created when you
+            publish.
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {CYCLES.map((c) => {
+              const v = of(c.cycle);
+              return (
+                <FormField
+                  key={c.cycle}
+                  label={`${c.label} (₹)`}
+                  name={c.field}
+                  inputMode="decimal"
+                  placeholder={
+                    c.cycle === "MONTHLY"
+                      ? "e.g. 499"
+                      : c.cycle === "HALF_YEARLY"
+                        ? "blank = 10% off"
+                        : "blank = 20% off"
+                  }
+                  defaultValue={v !== undefined ? minorToMajorString(v) : ""}
+                  required={c.cycle === "MONTHLY"}
+                />
+              );
+            })}
+          </div>
+          <div>
+            <SubmitButton variant="outline">Save prices</SubmitButton>
+          </div>
+        </ActionForm>
+      ) : prices.length === 0 ? (
+        <p className="text-sm text-muted">No prices.</p>
+      ) : (
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+          {CYCLES.map((c) => (
+            <div key={c.cycle} className="flex justify-between gap-2">
+              <dt className="text-muted">{c.label}</dt>
+              <dd className="tabular-nums">
+                {of(c.cycle) !== undefined ? inr(of(c.cycle)!) : "—"}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
 }
 
 export default async function PlansPage({ searchParams }: PageProps<"/plans">) {
@@ -166,6 +248,15 @@ export default async function PlansPage({ searchParams }: PageProps<"/plans">) {
                   </div>
                 )}
               </ActionForm>
+
+              <PlanPrices
+                planId={plan.id}
+                prices={plan.prices.map((p) => ({
+                  cycle: p.cycle,
+                  amountMinor: Number(p.amountMinor),
+                }))}
+                editable={draft && canEdit}
+              />
             </section>
           );
         })}

@@ -2,12 +2,15 @@
 
 import {
   createTrustedDevice,
+  EMAIL_CODE_MINUTES,
   selectTenant,
+  sendEmailCode,
   TRUSTED_DEVICE_COOKIE,
   TRUSTED_DEVICE_DAYS,
+  verifyEmailWithCode,
 } from "@gym/auth/tenant";
 import { AppError } from "@gym/core/errors";
-import { acceptInvitation, createTenantForOwner } from "@gym/core/tenancy";
+import { acceptInvitation, onboardOwnerFromForm } from "@gym/core/tenancy";
 import {
   checkboxSchema,
   emailSchema,
@@ -19,6 +22,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { formAction, runAction } from "@/lib/action";
+import { isEmailNotVerified, verifyEmailPath } from "@/lib/email-code";
 import { services } from "@/lib/services";
 import { getSessionState, safeNext } from "@/lib/session";
 
@@ -52,11 +56,22 @@ export async function signInAction(
 ): Promise<FormActionResult> {
   const result = await runAction(async () => {
     const input = parseInput(signInSchema, formDataToObject(form));
-    await services().auth.api.signInEmail({
-      body: { email: input.email, password: input.password, rememberMe: true },
-      headers: await requestHeaders(),
-    });
-    return safeNext(input.next);
+    const next = safeNext(input.next);
+    try {
+      await services().auth.api.signInEmail({
+        body: {
+          email: input.email,
+          password: input.password,
+          rememberMe: true,
+        },
+        headers: await requestHeaders(),
+      });
+    } catch (err) {
+      // Right password, email not verified yet: a fresh code is on its way; enter it there.
+      if (isEmailNotVerified(err)) return verifyEmailPath(input.email, next);
+      throw err;
+    }
+    return next;
   });
   if (!result.ok) return result;
   redirect(result.data);
@@ -96,33 +111,60 @@ export async function signUpAction(
 ): Promise<FormActionResult> {
   const result = await runAction(async () => {
     const input = parseInput(signUpSchema, formDataToObject(form));
+    // Creating the account emails a 6-digit code (no link); the next page asks for it.
     await services().auth.api.signUpEmail({
       body: {
         name: input.name,
         email: input.email,
         password: input.password,
-        // Where the verification link lands (signed in automatically).
-        callbackURL: safeNext(input.next, "/onboarding"),
       },
       headers: await requestHeaders(),
     });
-    return input.email;
+    return verifyEmailPath(input.email, safeNext(input.next, "/onboarding"));
   });
   if (!result.ok) return result;
-  redirect(`/check-email?email=${encodeURIComponent(result.data)}`);
+  redirect(result.data);
 }
 
-export async function resendVerificationAction(
+const verifyEmailCodeSchema = z.object({
+  email: emailSchema,
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit code from the email."),
+  next: z.string().optional(),
+});
+
+/** Checks the emailed code, verifies the email and signs the new account in. */
+export async function verifyEmailCodeAction(
+  _: FormActionResult | null,
+  form: FormData,
+): Promise<FormActionResult> {
+  const result = await runAction(async () => {
+    const input = parseInput(verifyEmailCodeSchema, formDataToObject(form));
+    const { auth, db } = services();
+    await verifyEmailWithCode(auth, db, {
+      email: input.email,
+      code: input.code,
+      headers: await requestHeaders(),
+    });
+    return safeNext(input.next, "/onboarding");
+  });
+  if (!result.ok) return result;
+  redirect(result.data);
+}
+
+export async function resendEmailCodeAction(
   _: FormActionResult | null,
   form: FormData,
 ): Promise<FormActionResult> {
   return formAction(async () => {
     const email = parseInput(emailSchema, form.get("email"));
-    await services().auth.api.sendVerificationEmail({
-      body: { email, callbackURL: safeNext(form.get("next"), "/onboarding") },
+    await sendEmailCode(services().auth, {
+      email,
       headers: await requestHeaders(),
     });
-  }, "If that account still needs verifying, a new link is on its way.");
+  }, `If this account still needs verifying, a new code is on its way. It expires in ${EMAIL_CODE_MINUTES} minutes.`);
 }
 
 // --- password reset ------------------------------------------------------------------
@@ -186,7 +228,7 @@ export async function sendOtpAction(): Promise<FormActionResult> {
       email: state.user.email,
       ip: requestMeta(h).ip,
     });
-  }, "We've emailed you a 6-digit code. It expires in 10 minutes.");
+  }, "We've sent a new code. It expires in 10 minutes; earlier codes no longer work.");
 }
 
 const verifySchema = z.object({ code: z.string(), trust: checkboxSchema });
@@ -255,7 +297,7 @@ export async function onboardingAction(
     }
     const h = await requestHeaders();
     const { deps, db } = services();
-    const created = await createTenantForOwner(
+    const created = await onboardOwnerFromForm(
       deps,
       { userId: state.user.id, request: requestMeta(h) },
       formDataToObject(form),

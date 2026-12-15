@@ -8,15 +8,17 @@ import {
 } from "@gym/core/tenancy";
 import type { PrismaClient } from "@gym/db";
 import {
+  accountExistsEmail,
   otpEmail,
   resetPasswordEmail,
-  verifyEmailEmail,
+  verifyEmailCodeEmail,
   type EmailSender,
 } from "@gym/integrations/email";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { emailOTP } from "better-auth/plugins/email-otp";
 import { OtpService, type OtpStore } from "../otp";
 import { grantsFor } from "../permissions";
 import type { RateLimiter } from "../rate-limit";
@@ -39,7 +41,10 @@ export type TenantAuthOptions = {
 /** Better Auth for the tenant realm (apps/web): staff, owners and members. */
 export function createTenantAuth(options: TenantAuthOptions) {
   const { db, email, brand } = options;
-  return betterAuth({
+  const base = options.baseURL.replace(/\/$/, "");
+  // Set once the instance exists (typed here, so the config doesn't reference itself).
+  let emailFreshCode: (to: string) => Promise<void> = async () => {};
+  const auth = betterAuth({
     appName: brand,
     baseURL: options.baseURL,
     basePath: "/api/auth",
@@ -70,17 +75,41 @@ export function createTenantAuth(options: TenantAuthOptions) {
           ...resetPasswordEmail({ brand, url }),
         });
       },
+      // Sign-up with an email that already has an account: Better Auth answers exactly as for a
+      // new account (nobody can probe which emails are registered) and creates nothing. The
+      // inbox owner still needs to hear something, or they wait for a code that never comes.
+      onExistingUserSignUp: async ({ user }) => {
+        if (!user.emailVerified) {
+          // Signed up before but never entered the code: send a fresh one.
+          await emailFreshCode(user.email);
+          return;
+        }
+        await email.send({
+          to: user.email,
+          ...accountExistsEmail({
+            brand,
+            name: user.name,
+            signInUrl: `${base}/sign-in`,
+            resetUrl: `${base}/forgot-password`,
+          }),
+        });
+      },
     },
+    // New accounts verify their email with a 6-digit code, not a link (the email-OTP plugin below
+    // replaces sendVerificationEmail). Signing in before verifying sends a fresh code.
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
-      expiresIn: 60 * 60 * 24,
-      sendVerificationEmail: async ({ user, url }) => {
-        await email.send({
-          to: user.email,
-          ...verifyEmailEmail({ brand, name: user.name, url }),
-        });
+      // The code is for new accounts only: it must never sign in an account that is already
+      // verified (that would be a password-free sign-in).
+      beforeEmailVerification: async (user) => {
+        if (user.emailVerified) {
+          throw new APIError("BAD_REQUEST", {
+            code: "EMAIL_ALREADY_VERIFIED",
+            message: "This email is already verified. Sign in instead.",
+          });
+        }
       },
     },
     socialProviders: options.google
@@ -97,7 +126,20 @@ export function createTenantAuth(options: TenantAuthOptions) {
       accountLinking: { enabled: true, trustedProviders: ["google"] },
     },
     // Sessions carry tenant/branch/MFA state that we manage ourselves; nobody else edits them.
-    disabledPaths: ["/update-session", "/delete-user", "/change-email"],
+    disabledPaths: [
+      "/update-session",
+      "/delete-user",
+      "/change-email",
+      // Email-OTP plugin: only "send a verification code" and "verify email" are used. Code
+      // sign-in would skip the password; reset and email change have their own flows.
+      "/sign-in/email-otp",
+      "/forget-password/email-otp",
+      "/email-otp/request-password-reset",
+      "/email-otp/reset-password",
+      "/email-otp/request-email-change",
+      "/email-otp/change-email",
+      "/email-otp/check-verification-otp",
+    ],
     databaseHooks: {
       session: {
         create: {
@@ -116,7 +158,81 @@ export function createTenantAuth(options: TenantAuthOptions) {
       },
     },
     hooks: rateLimitHooks(options.limiter),
-    plugins: [nextCookies()],
+    plugins: [
+      emailOTP({
+        otpLength: 6,
+        // D-03: 6 digits, ≤10 minutes, single use, hashed at rest, attempts capped.
+        expiresIn: EMAIL_CODE_MINUTES * 60,
+        allowedAttempts: 5,
+        storeOTP: "hashed",
+        overrideDefaultEmailVerification: true,
+        // Codes never create accounts (sign-up is email + password only).
+        disableSignUp: true,
+        sendVerificationOTP: async ({ email: to, otp, type }) => {
+          // Only email verification is enabled (the other code flows are disabled paths).
+          if (type !== "email-verification") return;
+          const user = await db.user.findUnique({
+            where: { email: to },
+            select: { name: true, emailVerified: true },
+          });
+          if (!user || user.emailVerified) return;
+          await email.send({
+            to,
+            ...verifyEmailCodeEmail({
+              brand,
+              name: user.name,
+              code: otp,
+              minutes: EMAIL_CODE_MINUTES,
+            }),
+          });
+        },
+      }),
+      nextCookies(),
+    ],
+  });
+  emailFreshCode = async (to) => {
+    await auth.api.sendVerificationOTP({
+      body: { email: to, type: "email-verification" },
+    });
+  };
+  return auth;
+}
+
+/** How long a sign-up verification code is valid. */
+export const EMAIL_CODE_MINUTES = 10;
+
+/**
+ * Verifies a new account's email with the emailed code and signs it in (the session cookie is
+ * set on the response). Entering the code proves the inbox, exactly what the email-OTP second
+ * factor checks, so that session counts as OTP-verified: a new owner isn't asked for a second
+ * code straight after onboarding (D-03 amendment).
+ */
+export async function verifyEmailWithCode(
+  auth: TenantAuth,
+  db: PrismaClient,
+  input: { email: string; code: string; headers: Headers; now?: Date },
+): Promise<{ userId: string }> {
+  const result = await auth.api.verifyEmailOTP({
+    body: { email: input.email, otp: input.code },
+    headers: input.headers,
+  });
+  if (result.token) {
+    await db.session.update({
+      where: { token: result.token },
+      data: { mfaVerifiedAt: input.now ?? new Date() },
+    });
+  }
+  return { userId: result.user.id };
+}
+
+/** Emails a fresh verification code (only if the account exists and isn't verified yet). */
+export async function sendEmailCode(
+  auth: TenantAuth,
+  input: { email: string; headers: Headers },
+): Promise<void> {
+  await auth.api.sendVerificationOTP({
+    body: { email: input.email, type: "email-verification" },
+    headers: input.headers,
   });
 }
 

@@ -5,7 +5,12 @@ import {
   waitForEmail,
 } from "@gym/testing/e2e";
 import { expect, test } from "@playwright/test";
-import { createOwnerWithGym, onServer, passOtp, signIn } from "./fixtures";
+import {
+  createOwnerWithGym,
+  enterSignupCode,
+  onServer,
+  signIn,
+} from "./fixtures";
 
 test.skip(({ isMobile }) => isMobile, "flows run on desktop only");
 
@@ -18,7 +23,6 @@ test("sell a membership, take payments, and the member sees it in the app", asyn
   test.setTimeout(120_000);
   const owner = await createOwnerWithGym();
   await signIn(page, owner.email, owner.password);
-  await passOtp(page, owner.email);
   await expect(
     page.getByRole("heading", { name: `Welcome, ${owner.name}` }),
   ).toBeVisible();
@@ -85,10 +89,7 @@ test("sell a membership, take payments, and the member sees it in the app", asyn
   await member.getByLabel("Your name").fill("Meera Member");
   await member.getByLabel("Password").fill(testPassword());
   await member.getByRole("button", { name: "Create account" }).click();
-  const verify = await waitForEmail(memberEmail, {
-    subject: /Verify your email/,
-  });
-  await member.goto(onServer(firstLink(verify.text)));
+  await enterSignupCode(member, memberEmail);
   await member.getByRole("button", { name: "Accept invitation" }).click();
 
   // M4 onboarding: the privacy notice comes first.

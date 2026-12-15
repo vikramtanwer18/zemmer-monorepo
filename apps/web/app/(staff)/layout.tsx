@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import { geistMono, geistSans } from "../_fonts";
+import { bigShoulders, geistMono, geistSans } from "../_fonts";
 import "../globals.css";
 
 export const metadata: Metadata = {
-  title: "Gym Dashboard",
-  description: "Gym staff dashboard",
+  title: "Zemmer",
+  description: "Gym management by Zemmer",
+  // Absolute URLs for the Open Graph image (app/opengraph-image.png) in shared links.
+  metadataBase: process.env.APP_URL ? new URL(process.env.APP_URL) : undefined,
 };
 
 export default function StaffLayout({
@@ -13,7 +15,7 @@ export default function StaffLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${bigShoulders.variable} font-sans antialiased`}
       >
         {children}
       </body>

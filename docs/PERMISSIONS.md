@@ -83,8 +83,8 @@ all branches grants it; `branch` means a role assigned to one branch grants it f
 
 | Role | Email OTP |
 | --- | --- |
-| Gym Owner | Always (no trusted-device skip) |
-| Gym Administrator | Always (no trusted-device skip) |
+| Gym Owner | When the gym requires it (trusted device allowed for 30 days) |
+| Gym Administrator | When the gym requires it (trusted device allowed for 30 days) |
 | Branch Manager | When the gym requires it (trusted device allowed for 30 days) |
 | Receptionist | When the gym requires it (trusted device allowed for 30 days) |
 | Sales Staff | When the gym requires it (trusted device allowed for 30 days) |

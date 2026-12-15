@@ -44,8 +44,10 @@ Region `ap-south-1` (Mumbai). Rough cost at on-demand prices: about USD 70–90 
 7. **EC2**: Amazon Linux 2023, Docker + compose plugin, `jq`, AWS CLI, git; clone the repo; attach the
    instance role. Then `infra/staging/render-env.sh gym-saas/staging` and `infra/staging/release.sh <tag>`.
 8. **First admin**: `pnpm platform:create-admin` from a one-off container (see RUNBOOKS "First admin").
-9. **Razorpay** (test mode first): platform keys in Admin → Billing → Payment account; webhook
-   `https://<ADMIN_HOST>/api/webhooks/razorpay-platform` with the `subscription.*` events.
+9. **Razorpay** (test mode first): set `PLATFORM_RAZORPAY_KEY_ID`, `PLATFORM_RAZORPAY_KEY_SECRET`,
+   `PLATFORM_RAZORPAY_WEBHOOK_SECRET` for the admin app and the worker (or paste the keys in Admin →
+   Billing → Setup); webhook `https://<ADMIN_HOST>/api/webhooks/razorpay-platform` with all the
+   `subscription.*` events and that secret; then Admin → Billing → Setup → "Create plans in Razorpay".
    Each pilot gym enters its own keys in Settings → Online payments, which shows its webhook URL.
 
 ## Monitoring and alerts

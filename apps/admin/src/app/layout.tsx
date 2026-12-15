@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Gym Platform Admin",
+  title: "Zemmer Platform Admin",
   description: "Platform operator console",
 };
 

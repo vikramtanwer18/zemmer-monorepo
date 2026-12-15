@@ -1,7 +1,8 @@
-import { ActionForm, Alert, AuthCard, FormField, SubmitButton } from "@gym/ui";
+import { ActionForm, Alert, FormField, SubmitButton } from "@gym/ui";
 import type { Metadata } from "next";
 import { services } from "@/lib/services";
 import { resetPasswordAction } from "../actions";
+import { AuthSplit } from "../_components/auth-split";
 
 export const metadata: Metadata = { title: "Choose a new password" };
 
@@ -12,7 +13,7 @@ export default async function ResetPasswordPage({
   const token = typeof params.token === "string" ? params.token : "";
   const invalid = !token || params.error === "INVALID_TOKEN";
   return (
-    <AuthCard brand={services().brand} title="Choose a new password">
+    <AuthSplit brand={services().brand} title="Choose a new password">
       {invalid ? (
         <Alert tone="danger">
           This reset link is invalid or has expired.{" "}
@@ -45,6 +46,6 @@ export default async function ResetPasswordPage({
           <SubmitButton className="w-full">Change password</SubmitButton>
         </ActionForm>
       )}
-    </AuthCard>
+    </AuthSplit>
   );
 }

@@ -1,15 +1,9 @@
-import {
-  ActionForm,
-  Alert,
-  AuthCard,
-  Button,
-  FormField,
-  SubmitButton,
-} from "@gym/ui";
+import { ActionForm, Alert, Button, FormField, SubmitButton } from "@gym/ui";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { services } from "@/lib/services";
 import { getSessionState, safeNext } from "@/lib/session";
+import { AuthSplit } from "../_components/auth-split";
 import { signInAction, signInWithGoogleAction } from "../actions";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -25,10 +19,14 @@ export default async function SignInPage({
   const { brand, googleEnabled } = services();
 
   return (
-    <AuthCard
+    <AuthSplit
       brand={brand}
       title="Sign in"
       description="Staff and owners sign in here."
+      aside={{
+        heading: "Your front desk, ready when you are.",
+        body: "Members, renewals, dues and check-ins for every branch, in one place.",
+      }}
       footer={
         <>
           New gym?{" "}
@@ -88,6 +86,6 @@ export default async function SignInPage({
           </Button>
         </form>
       )}
-    </AuthCard>
+    </AuthSplit>
   );
 }

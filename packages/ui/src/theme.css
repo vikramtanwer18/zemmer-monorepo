@@ -32,6 +32,19 @@
   --color-danger-soft: #fee2e2;
   --color-info: #1d4ed8;
   --color-info-soft: #dbeafe;
+
+  /*
+   * Gym-floor palette, shared with the Zemmer website: sign-in, sign-up and onboarding pages.
+   * Plate colours are fills and markers, never body text. Plate blue is --color-primary.
+   */
+  --color-rubber: #16181d;
+  --color-concrete: #e8eaed;
+  --color-steel: #c9ced6;
+  /* Secondary text on rubber (8.0:1). */
+  --color-fog: #a7aebb;
+  --color-plate-red: #d7262e;
+  --color-plate-yellow: #f2c230;
+  --color-plate-green: #17793f;
 }
 
 @layer base {

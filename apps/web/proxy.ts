@@ -8,6 +8,8 @@ const PUBLIC_PATHS = [
   "/sign-in",
   "/sign-up",
   "/check-email",
+  // Sign-up: enter the emailed 6-digit code (before there is a session).
+  "/verify-email",
   "/forgot-password",
   "/reset-password",
   "/invite/",

@@ -2,7 +2,8 @@ import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { config as loadDotenv } from "dotenv";
 
-// Fixtures write to the development database and read Mailpit; both come from the root .env.
+// Fixtures write to the development database (root .env). Emails are captured to <repo>/.dev-mail by
+// the server under test (EMAIL_PROVIDER=file) and read by the helpers: e2e never sends real email.
 loadDotenv({
   path: path.resolve(import.meta.dirname, "../../.env"),
   quiet: true,
@@ -31,7 +32,8 @@ export default defineConfig({
     // Runs the built app; `turbo run test:e2e` builds first.
     command: "pnpm start",
     // Turns on the /ui design-system showcase for the accessibility check.
-    env: { UI_SHOWCASE: "1" },
+    // Tests never call a real AI provider (and never spend its credit): the deterministic fake.
+    env: { UI_SHOWCASE: "1", EMAIL_PROVIDER: "file", AI_FAKE_ENABLED: "true" },
     url: `${baseURL}/api/health`,
     reuseExistingServer: !isCI,
     timeout: 120_000,

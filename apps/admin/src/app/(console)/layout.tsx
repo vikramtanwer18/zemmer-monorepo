@@ -82,7 +82,7 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
   return (
     <AppShell
       brand={`${services().brand} Platform`}
-      subtitle="Operator console"
+      subtitle="Platform operator console"
       nav={nav}
       currentPath={path}
       headerStart={

@@ -24,6 +24,7 @@ import { services } from "@/lib/services";
 import { requireAdmin } from "@/lib/session";
 import {
   setPaymentAccountAction,
+  syncRazorpayPlansAction,
   updateBillingSettingsAction,
   updatePriceAction,
 } from "../actions";
@@ -75,73 +76,98 @@ export default async function BillingSetupPage({
             {account.provider === "FAKE"
               ? "Test provider (development)"
               : `Razorpay ${account.mode.toLowerCase()} mode`}{" "}
-            · key {account.keyId} · secret ending {account.secretLast4} ·
-            checked {at(account.lastVerifiedAt)}
+            · key {account.keyId} · secret ending {account.secretLast4} ·{" "}
+            {account.source === "env"
+              ? "set in the server environment (PLATFORM_RAZORPAY_*)"
+              : `checked ${at(account.lastVerifiedAt)}`}
           </Alert>
         ) : (
           <Alert tone="warning" className="mb-4">
-            Not set up. Gym owners can't subscribe until it is.
+            Not set up. Gym owners can&apos;t subscribe until it is.
+          </Alert>
+        )}
+        {account && !account.webhookConfigured && (
+          <Alert tone="warning" className="mb-4">
+            No webhook secret yet (PLATFORM_RAZORPAY_WEBHOOK_SECRET). Razorpay
+            webhooks are refused, so subscription status is only updated by
+            asking Razorpay (when the owner opens Plan &amp; usage, and hourly),
+            and no SaaS bills are issued. Required before going live.
           </Alert>
         )}
         <p className="mb-3 text-sm text-muted">
-          In the Razorpay dashboard, add a webhook to{" "}
-          <code className="break-all">{webhookUrl}</code> with the
-          subscription.* events and a secret, then paste the keys here. Secrets
-          are encrypted and never shown again.
+          In the Razorpay dashboard (Accounts &amp; Settings → Webhooks), add a
+          webhook to <code className="break-all">{webhookUrl}</code> with all
+          the subscription.* events and a secret.{" "}
+          {account?.source === "env"
+            ? "The keys and that secret go in the server's environment: PLATFORM_RAZORPAY_KEY_ID, PLATFORM_RAZORPAY_KEY_SECRET, PLATFORM_RAZORPAY_WEBHOOK_SECRET."
+            : "Then put the keys in the server's environment (PLATFORM_RAZORPAY_*), or paste them here: secrets are encrypted and never shown again."}
         </p>
-        <ActionForm
-          action={setPaymentAccountAction}
-          resetOnSuccess
-          className="flex flex-col gap-3"
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <SelectField
-              label="Provider"
-              name="provider"
-              defaultValue="RAZORPAY"
-              options={[
-                { value: "RAZORPAY", label: "Razorpay" },
-                ...(services().fakePayments
-                  ? [{ value: "FAKE", label: "Test provider (development)" }]
-                  : []),
-              ]}
-            />
-            <SelectField
-              label="Mode"
-              name="mode"
-              defaultValue="TEST"
-              options={[
-                { value: "TEST", label: "Test" },
-                { value: "LIVE", label: "Live" },
-              ]}
-            />
-            <FormField
-              label="Key id"
-              name="keyId"
-              required
-              autoComplete="off"
-            />
-            <FormField
-              label="Key secret"
-              name="keySecret"
-              type="password"
-              required
-              autoComplete="off"
-            />
-            <FormField
-              label="Webhook secret"
-              name="webhookSecret"
-              type="password"
-              required
-              autoComplete="off"
-            />
-          </div>
-          <div>
-            <SubmitButton>
-              {account ? "Replace account" : "Save account"}
-            </SubmitButton>
-          </div>
-        </ActionForm>
+        {account && account.provider !== "FAKE" && (
+          <form action={syncRazorpayPlansAction} className="mb-4">
+            <Button type="submit" variant="outline">
+              Create plans in Razorpay
+            </Button>
+            <p className="mt-1 text-xs text-muted">
+              Makes the Razorpay plan for every price below that has none yet
+              (otherwise it happens at a gym&apos;s first checkout).
+            </p>
+          </form>
+        )}
+        {account?.source !== "env" && (
+          <ActionForm
+            action={setPaymentAccountAction}
+            resetOnSuccess
+            className="flex flex-col gap-3"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SelectField
+                label="Provider"
+                name="provider"
+                defaultValue="RAZORPAY"
+                options={[
+                  { value: "RAZORPAY", label: "Razorpay" },
+                  ...(services().fakePayments
+                    ? [{ value: "FAKE", label: "Test provider (development)" }]
+                    : []),
+                ]}
+              />
+              <SelectField
+                label="Mode"
+                name="mode"
+                defaultValue="TEST"
+                options={[
+                  { value: "TEST", label: "Test" },
+                  { value: "LIVE", label: "Live" },
+                ]}
+              />
+              <FormField
+                label="Key id"
+                name="keyId"
+                required
+                autoComplete="off"
+              />
+              <FormField
+                label="Key secret"
+                name="keySecret"
+                type="password"
+                required
+                autoComplete="off"
+              />
+              <FormField
+                label="Webhook secret"
+                name="webhookSecret"
+                type="password"
+                required
+                autoComplete="off"
+              />
+            </div>
+            <div>
+              <SubmitButton>
+                {account ? "Replace account" : "Save account"}
+              </SubmitButton>
+            </div>
+          </ActionForm>
+        )}
       </section>
 
       <section aria-labelledby="supplier" className="mb-8 max-w-2xl">
@@ -232,6 +258,17 @@ export default async function BillingSetupPage({
             header: "Per month",
             hideOnMobile: true,
             cell: (p) => inr(p.monthlyMinor),
+          },
+          {
+            key: "razorpay",
+            header: "Razorpay plan",
+            hideOnMobile: true,
+            cell: (p) =>
+              p.providerPlanId && p.providerAccountKey === account?.keyId ? (
+                <code className="text-xs">{p.providerPlanId}</code>
+              ) : (
+                <span className="text-xs text-muted">Not created yet</span>
+              ),
           },
           {
             key: "edit",

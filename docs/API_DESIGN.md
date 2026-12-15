@@ -56,6 +56,80 @@ curl -X POST https://app.example.in/api/public/v1/leads \
        "consent":{"given":true,"text":"I agree that Iron Temple may contact me about my enquiry."}}'
 ```
 
+## `GET /api/public/v1/plans` (SaaS price list for the marketing website)
+
+No key, read-only, published data only: the latest **ACTIVE** version of each SaaS plan (cheapest first), its
+active prices, and every plan feature. Drafts, retired plans, internal ids, Razorpay plan ids and anything about
+gyms are never included. Edit plans and prices in the admin console (Plans); the list follows within ~5 minutes.
+
+- **Caching:** `Cache-Control: public, max-age=300, s-maxage=300, stale-while-revalidate=600` (plus 60 s in-process).
+- **CORS:** only origins in `PUBLIC_SITE_ORIGINS` (comma-separated, e.g. `http://localhost:3000,https://zemmer.in`)
+  get `Access-Control-Allow-Origin`; `OPTIONS` answers the preflight. Server-side fetches need no CORS.
+- **Errors:** 500 `{ error: { code: "INTERNAL", message } }` (not cached).
+
+```json
+{
+  "plans": [
+    {
+      "code": "growth",
+      "name": "Growth",
+      "description": null,
+      "currency": "INR",
+      "prices": [
+        {
+          "cycle": "MONTHLY",
+          "months": 1,
+          "amountMinor": 299900,
+          "display": "₹2,999.00",
+          "monthlyEquivalentMinor": 299900,
+          "monthlyEquivalentDisplay": "₹2,999.00",
+          "savingsPercent": 0
+        },
+        {
+          "cycle": "YEARLY",
+          "months": 12,
+          "amountMinor": 2879040,
+          "display": "₹28,790.40",
+          "monthlyEquivalentMinor": 239920,
+          "monthlyEquivalentDisplay": "₹2,399.20",
+          "savingsPercent": 20
+        }
+      ],
+      "features": [
+        {
+          "key": "members.max",
+          "label": "Active members",
+          "module": "members",
+          "type": "QUOTA",
+          "value": 1000,
+          "display": "1,000",
+          "status": "available"
+        },
+        {
+          "key": "pos.enabled",
+          "label": "Point of sale",
+          "module": "pos",
+          "type": "BOOLEAN",
+          "value": true,
+          "display": "Coming soon",
+          "status": "coming_soon"
+        }
+      ]
+    }
+  ],
+  "taxInclusive": true,
+  "trial": { "days": 14, "planCode": "starter" },
+  "generatedAt": "2026-11-21T10:00:00.000Z"
+}
+```
+
+Field notes: money is integer **paise** (`amountMinor`; `display` is formatted); prices **include GST**. `cycle` is
+`MONTHLY`, `HALF_YEARLY` or `YEARLY`; `savingsPercent` compares with paying monthly for the same months. A QUOTA
+`value` of `null` means unlimited (`display: "Unlimited"`). Features are in the same order for every plan (a
+comparison table can zip them). `status: "coming_soon"` marks features sold on plans but not built yet (expenses,
+POS, inventory: M9) — show them as "coming soon", not as included. Operational settings (e.g. audit retention) are
+not listed. `trial` is null when free trials are off. Code: `packages/core/src/saas-billing/public-plans.ts`.
+
 ## Hosted and embedded capture forms (no key needed)
 
 - Hosted: `/l/{gymSlug}/{formKey}`. Query `utm_*` and `referrer` are kept with the lead. The page can't

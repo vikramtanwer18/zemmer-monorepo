@@ -45,3 +45,9 @@ generated
 
 # M8: Copilot eval output (answers can include demo member names)
 apps/web/ai-evals/results/
+
+# Emails captured by EMAIL_PROVIDER=file (e2e tests); may contain test addresses and codes
+.dev-mail/
+
+# Playwright MCP browser tool output (snapshots, screenshots)
+.playwright-mcp/

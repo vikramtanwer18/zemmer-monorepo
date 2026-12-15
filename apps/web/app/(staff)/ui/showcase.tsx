@@ -428,7 +428,7 @@ export function Showcase() {
         <Section id="shells" title="App shell and member tab bar">
           <div className="h-96 overflow-hidden rounded-lg border border-border [transform:translateZ(0)]">
             <AppShell
-              brand="Gym SaaS"
+              brand="Zemmer"
               subtitle="Iron Temple Jaipur"
               currentPath="/"
               embedded

@@ -4,7 +4,6 @@ import {
   latestLinkUrl,
   memberSignIn,
   onServer,
-  passOtp,
   setSubscriptionState,
   signIn,
 } from "./fixtures";
@@ -26,7 +25,6 @@ async function staffSignIn(
   owner: { email: string; password: string },
 ) {
   await signIn(page, owner.email, owner.password);
-  await passOtp(page, owner.email);
   await expect(page.getByRole("heading", { name: /^Welcome/ })).toBeVisible();
 }
 

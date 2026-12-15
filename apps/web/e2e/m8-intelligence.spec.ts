@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createIntelligenceGym, passOtp, signIn } from "./fixtures";
+import { createIntelligenceGym, signIn } from "./fixtures";
 
 // M8: dashboard + reports on the KPI registry, and the Copilot (fake provider) answering
 // "Which memberships expire this week?" with the same members the records list shows.
@@ -18,7 +18,6 @@ async function ownerSignIn(
   owner: { email: string; password: string },
 ) {
   await signIn(page, owner.email, owner.password);
-  await passOtp(page, owner.email);
   await expect(page.getByRole("heading", { name: /^Welcome/ })).toBeVisible();
 }
 

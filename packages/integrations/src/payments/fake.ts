@@ -429,12 +429,16 @@ export class FakeSubscriptionProvider implements SubscriptionProvider {
     totalCount: number;
     notes: Record<string, string>;
     customerNotify: boolean;
+    startAt?: Date | null;
   }) {
     const id = `sub_fake${String(await this.store.incr("seq:sub")).padStart(6, "0")}`;
     const s: Json = {
       id,
       plan_id: input.planId,
       status: "created",
+      ...(input.startAt
+        ? { start_at: Math.floor(input.startAt.getTime() / 1000) }
+        : {}),
       total_count: input.totalCount,
       paid_count: 0,
       notes: input.notes,

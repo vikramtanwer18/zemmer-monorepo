@@ -9,8 +9,13 @@ import { closeQueues, createRedisConnection, getQueue } from "@gym/core/jobs";
 import { createLogger } from "@gym/core/logger";
 import { createPrismaClient } from "@gym/db";
 import { whatsappClientFactory } from "@gym/integrations/whatsapp";
-import { createEmailSender, escapeHtml } from "@gym/integrations/email";
+import {
+  createEmailSender,
+  emailConfigFromEnv,
+  escapeHtml,
+} from "@gym/integrations/email";
 import { S3Storage } from "@gym/integrations/storage";
+import { platformRazorpayFromEnv } from "@gym/env";
 import { getEnv } from "./env";
 import { startHealthServer } from "./health";
 import { startWorkers } from "./worker";
@@ -24,22 +29,7 @@ const db = createPrismaClient(env.DATABASE_URL);
 const platformDb = createPrismaClient(env.PLATFORM_DATABASE_URL, {
   maxConnections: 2,
 });
-const email = createEmailSender(
-  env.EMAIL_PROVIDER === "ses"
-    ? {
-        provider: "ses",
-        from: env.EMAIL_FROM,
-        region: env.SES_REGION ?? env.S3_REGION,
-      }
-    : env.EMAIL_PROVIDER === "memory"
-      ? { provider: "memory", from: env.EMAIL_FROM }
-      : {
-          provider: "smtp",
-          from: env.EMAIL_FROM,
-          host: env.SMTP_HOST ?? "localhost",
-          port: env.SMTP_PORT ?? 1025,
-        },
-);
+const email = createEmailSender(emailConfigFromEnv(env, env.S3_REGION));
 const storage = new S3Storage({
   endpoint: env.S3_ENDPOINT,
   region: env.S3_REGION,
@@ -90,6 +80,8 @@ const workers = startWorkers(
       secrets,
       appUrl,
       allowFake: env.PAYMENTS_FAKE_ENABLED,
+      // PLATFORM_RAZORPAY_* in the environment wins over the console-saved account.
+      envAccount: platformRazorpayFromEnv(env),
       subscriptions: subscriptionProviderFactory({
         fakeEnabled: env.PAYMENTS_FAKE_ENABLED,
         redis,

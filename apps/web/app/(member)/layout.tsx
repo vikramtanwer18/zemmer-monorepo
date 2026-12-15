@@ -4,18 +4,23 @@ import { RegisterServiceWorker } from "./register-sw";
 import "../globals.css";
 
 export const metadata: Metadata = {
-  title: "My Gym",
+  title: "Zemmer",
   description: "Your gym membership, classes and check-in",
   manifest: "/m/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "My Gym",
+    title: "Zemmer",
     statusBarStyle: "default",
   },
+  // Zemmer logo kit icons (the favicon and icon.svg come from app/).
   icons: {
-    icon: "/m/icon-192.png",
-    apple: "/m/icon-192.png",
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/m/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: "/m/apple-touch-icon.png",
   },
+  metadataBase: process.env.APP_URL ? new URL(process.env.APP_URL) : undefined,
 };
 
 export const viewport: Viewport = {

@@ -1,13 +1,14 @@
-import { ActionForm, AuthCard, FormField, SubmitButton } from "@gym/ui";
+import { ActionForm, FormField, SubmitButton } from "@gym/ui";
 import type { Metadata } from "next";
 import { services } from "@/lib/services";
 import { forgotPasswordAction } from "../actions";
+import { AuthSplit } from "../_components/auth-split";
 
 export const metadata: Metadata = { title: "Reset your password" };
 
 export default function ForgotPasswordPage() {
   return (
-    <AuthCard
+    <AuthSplit
       brand={services().brand}
       title="Reset your password"
       description="We'll email you a link to choose a new one."
@@ -27,6 +28,6 @@ export default function ForgotPasswordPage() {
         />
         <SubmitButton className="w-full">Send reset link</SubmitButton>
       </ActionForm>
-    </AuthCard>
+    </AuthSplit>
   );
 }

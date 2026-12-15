@@ -157,6 +157,8 @@ export interface SubscriptionProvider {
     totalCount: number;
     notes: Record<string, string>;
     customerNotify: boolean;
+    /** First charge on this date (must be in the future); null = right after authorisation. */
+    startAt?: Date | null;
   }): Promise<ProviderSubscription & { shortUrl: string | null }>;
   fetchSubscription(id: string): Promise<ProviderSubscription>;
   cancelSubscription(

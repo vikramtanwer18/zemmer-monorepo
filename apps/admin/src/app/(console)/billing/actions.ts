@@ -8,6 +8,7 @@ import {
   retryFailedJob,
   retryOutboxRow,
   setPlatformPaymentAccount,
+  syncProviderPlans,
   updateBillingSettings,
   updatePrice,
 } from "@gym/core/saas-billing";
@@ -69,6 +70,26 @@ export async function updateBillingSettingsAction(
         formDataToObject(form),
       ),
     "Billing settings saved. New SaaS invoices use them.",
+  );
+}
+
+/** Creates the Razorpay plan for every price on sale that has none yet (current account). */
+export async function syncRazorpayPlansAction() {
+  const result = await runAction(async () =>
+    syncProviderPlans(services().billing, await getPlatformContext()),
+  );
+  const mode = result.ok ? result.data.mode.toLowerCase() : "";
+  redirect(
+    `/billing/setup?${new URLSearchParams(
+      result.ok
+        ? {
+            notice:
+              result.data.created.length === 0
+                ? `Nothing new: all ${result.data.existing} prices on sale already have a Razorpay plan (${mode} mode). Their ids are in the "Razorpay plan" column below.`
+                : `Created ${result.data.created.length} Razorpay plan(s) in ${mode} mode; ${result.data.existing} already existed.`,
+          }
+        : { error: result.error.message.slice(0, 200) },
+    )}`,
   );
 }
 

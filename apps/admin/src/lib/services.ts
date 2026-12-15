@@ -13,7 +13,15 @@ import { subscriptionProviderFactory } from "@gym/integrations/payments";
 import { createRedisConnection } from "@gym/core/jobs";
 import type { OwnerInviteMailer, PlatformDeps } from "@gym/core/platform";
 import type { PrismaClient } from "@gym/db";
-import { createEmailSender, ownerInviteEmail } from "@gym/integrations/email";
+import {
+  createEmailSender,
+  describeSendError,
+  emailConfigFromEnv,
+  ownerInviteEmail,
+  reportSendFailures,
+} from "@gym/integrations/email";
+import { createLogger } from "@gym/core/logger";
+import { platformRazorpayFromEnv, type AdminEnv } from "@gym/env";
 import type { Redis } from "ioredis";
 import { getEnv } from "@/env";
 import { getDb } from "@/lib/db";
@@ -35,33 +43,37 @@ export type AdminServices = {
 };
 
 const globalForServices = globalThis as typeof globalThis & {
-  __gymAdminServices?: AdminServices;
+  __gymAdminServices?: { env: AdminEnv; services: AdminServices };
   __gymAdminRedis?: Redis;
 };
 
-/** Built on first use (never at import), so `next build` needs no secrets. */
+let log: ReturnType<typeof createLogger> | undefined;
+
+/**
+ * Built on first use (never at import), so `next build` needs no secrets. Rebuilt when the
+ * environment changes (development: a saved `.env`, e.g. a new email provider, takes effect at once).
+ */
 export function services(): AdminServices {
-  if (globalForServices.__gymAdminServices)
-    return globalForServices.__gymAdminServices;
   const env = getEnv();
+  const cached = globalForServices.__gymAdminServices;
+  if (cached?.env === env) return cached.services;
   const db = getDb();
   globalForServices.__gymAdminRedis ??= createRedisConnection(env.REDIS_URL);
   const redis = globalForServices.__gymAdminRedis;
-  const email = createEmailSender(
-    env.EMAIL_PROVIDER === "ses"
-      ? {
-          provider: "ses",
-          from: env.EMAIL_FROM,
-          region: env.SES_REGION ?? "ap-south-1",
-        }
-      : env.EMAIL_PROVIDER === "memory"
-        ? { provider: "memory", from: env.EMAIL_FROM }
-        : {
-            provider: "smtp",
-            from: env.EMAIL_FROM,
-            host: env.SMTP_HOST ?? "localhost",
-            port: env.SMTP_PORT ?? 1025,
-          },
+  const email = reportSendFailures(
+    createEmailSender(emailConfigFromEnv(env)),
+    (err, message) => {
+      log ??= createLogger({ name: "email", level: env.LOG_LEVEL });
+      // The domain only: the address is personal data, and the subject can carry a sign-in code.
+      log.error(
+        {
+          provider: env.EMAIL_PROVIDER,
+          toDomain: message.to.split("@")[1],
+          reason: describeSendError(err),
+        },
+        "email not sent",
+      );
+    },
   );
   // A separate key prefix from the tenant realm: limits never interfere across realms.
   const limiter = new RateLimiter(redis, "gym:rl:platform");
@@ -83,6 +95,8 @@ export function services(): AdminServices {
       }),
       appUrl,
       allowFake: env.PAYMENTS_FAKE_ENABLED,
+      // PLATFORM_RAZORPAY_* in the environment wins over the console-saved account.
+      envAccount: platformRazorpayFromEnv(env),
       subscriptions: subscriptionProviderFactory({
         fakeEnabled: env.PAYMENTS_FAKE_ENABLED,
         redis,
@@ -121,6 +135,6 @@ export function services(): AdminServices {
       });
     },
   };
-  globalForServices.__gymAdminServices = built;
+  globalForServices.__gymAdminServices = { env, services: built };
   return built;
 }

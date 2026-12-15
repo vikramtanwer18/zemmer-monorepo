@@ -33,11 +33,22 @@ import {
   sendPaymentLink,
   updatePaymentPolicies,
 } from "@gym/core/payments";
-import type { PlatformContext } from "@gym/core/platform";
+import {
+  createPlan as createSaasPlan,
+  createPlanVersion,
+  setPlanPrices,
+  setPlanStatus,
+  type PlatformContext,
+} from "@gym/core/platform";
 import { createPlan } from "@gym/core/plans";
 import {
   applySubscriptionState,
+  createProviderPlansForPlan,
+  ensureProviderPlan,
+  listPrices,
   getBillingSettings,
+  getPlatformPaymentAccount,
+  refreshTenantSubscription,
   updateBillingSettings,
   changeMySubscription,
   getMyBilling,
@@ -59,6 +70,7 @@ import {
   FakePaymentProvider,
   FakeSubscriptionProvider,
   memoryFakeStore,
+  ProviderError,
   signWebhook,
   type FakeWebhook,
 } from "@gym/integrations/payments";
@@ -833,6 +845,340 @@ describe("SaaS subscription billing (platform)", () => {
     ).toBe(Number(latest.totalMinor)); // GST-inclusive price
     expect((latest.supplier as { gstin: string }).gstin).toBe(gstin);
     await updateBillingSettings(billing, pctx, { ...base, gstin: "" });
+  });
+});
+
+describe("SaaS billing go-live: Razorpay account from .env, plan ids, trials, UPI plan change, reconcile", () => {
+  // A fake that records calls; `refuseChange` makes it answer a plan change like Razorpay does for
+  // UPI and eMandate subscriptions (400).
+  const store = memoryFakeStore();
+  const calls = {
+    plans: 0,
+    creates: [] as { planId: string; startAt: Date | null }[],
+    cancels: [] as { id: string; atCycleEnd: boolean }[],
+    refuseChange: false,
+  };
+  class RecordingProvider extends FakeSubscriptionProvider {
+    override async createPlan(
+      input: Parameters<FakeSubscriptionProvider["createPlan"]>[0],
+    ) {
+      calls.plans++;
+      return super.createPlan(input);
+    }
+    override async createSubscription(
+      input: Parameters<FakeSubscriptionProvider["createSubscription"]>[0],
+    ) {
+      calls.creates.push({
+        planId: input.planId,
+        startAt: input.startAt ?? null,
+      });
+      return super.createSubscription(input);
+    }
+    override async cancelSubscription(id: string, atCycleEnd: boolean) {
+      calls.cancels.push({ id, atCycleEnd });
+      return super.cancelSubscription(id, atCycleEnd);
+    }
+    override async changePlan(
+      id: string,
+      planId: string,
+      when: "now" | "cycle_end",
+    ) {
+      if (calls.refuseChange)
+        throw new ProviderError(
+          "subscriptions cannot be updated when payment mode is UPI",
+          400,
+          "BAD_REQUEST_ERROR",
+        );
+      return super.changePlan(id, planId, when);
+    }
+  }
+  const ENV_SECRET = "whsec_env_123456";
+  let env: BillingDeps;
+  let C: Gym;
+  let clock = new Date();
+  const subOf = (tenantId: string) =>
+    platformDb.tenantSubscription.findUniqueOrThrow({ where: { tenantId } });
+  const priceOf = (code: string, cycle: "MONTHLY" | "YEARLY" = "MONTHLY") =>
+    platformDb.saasPlanPrice.findFirstOrThrow({
+      where: { cycle, plan: { code } },
+    });
+
+  beforeAll(async () => {
+    // A second fake store numbers from 1 again: skip ahead so its ids can't collide with the ones
+    // the earlier tests stored (plan_fake000001, sub_fake000001, …).
+    for (const key of ["seq:plan", "seq:sub", "seq:evt"])
+      for (let i = 0; i < 500; i++) await store.incr(key);
+    C = await makeGym("Gamma");
+    env = {
+      db: platformDb,
+      entitlements: noEntitlementCache,
+      secrets: box,
+      subscriptions: () => new RecordingProvider(store),
+      appUrl: "http://localhost:3000",
+      now: () => clock,
+      envAccount: {
+        keyId: "rzp_test_EnvKey123",
+        keySecret: "env-secret-abcdef",
+        webhookSecret: ENV_SECRET,
+        mode: "TEST",
+      },
+    };
+  });
+
+  it("the .env account wins over the console one, which then can't be changed from the console", async () => {
+    const admin = await platformDb.platformUser.findFirstOrThrow({
+      where: { email: "ops@platform.test" },
+    });
+    const ctx: PlatformContext = {
+      platformUserId: admin.id,
+      role: "SUPER_ADMIN",
+      permissions: new Set([
+        "platform.billing.view",
+        "platform.billing.manage",
+      ]),
+    };
+    expect(await getPlatformPaymentAccount(env, ctx)).toMatchObject({
+      source: "env",
+      mode: "TEST",
+      keyId: "rzp_test_EnvKey123",
+      webhookConfigured: true,
+    });
+    await expectCode(
+      setPlatformPaymentAccount(env, ctx, {
+        provider: "RAZORPAY",
+        mode: "TEST",
+        keyId: "rzp_test_other",
+        keySecret: "x".repeat(10),
+        webhookSecret: "y".repeat(10),
+      }),
+      "CONFLICT",
+    );
+    // Webhooks are checked with the .env webhook secret, not the console one.
+    const body = JSON.stringify({ event: "ping" });
+    expect(
+      await receivePlatformWebhook(env, {
+        rawBody: body,
+        signature: signWebhook(body, "whsec_platform_123"),
+        eventIdHeader: "evt_env_wrong",
+      }),
+    ).toMatchObject({ status: 400 });
+    expect(
+      await receivePlatformWebhook(env, {
+        rawBody: body,
+        signature: signWebhook(body, ENV_SECRET),
+        eventIdHeader: "evt_env_ok",
+      }),
+    ).toMatchObject({ status: 200 });
+  });
+
+  it("a Razorpay plan made by another account (the fake, or test keys after going live) is never reused", async () => {
+    const price = await priceOf("growth");
+    // The earlier tests created this price's plan on the console's fake account.
+    expect(price.providerAccountKey).toBe("fake_platform");
+    const id = await ensureProviderPlan(env, price.id);
+    expect(id).not.toBe(price.providerPlanId);
+    expect(await priceOf("growth")).toMatchObject({
+      providerPlanId: id,
+      providerAccountKey: "rzp_test_EnvKey123",
+    });
+    const before = calls.plans;
+    expect(await ensureProviderPlan(env, price.id)).toBe(id); // reused now
+    expect(calls.plans).toBe(before);
+  });
+
+  it("a checkout during the free trial is charged straight away (no small authorisation; the trial ends at payment)", async () => {
+    const trialEnds = new Date(clock.getTime() + 5 * 86_400_000);
+    await platformDb.tenantSubscription.update({
+      where: { tenantId: C.tenantId },
+      data: { status: "TRIALING", trialEndsAt: trialEnds },
+    });
+    const out = await startCheckout(env, {
+      tenantId: C.tenantId,
+      priceId: (await priceOf("starter")).id,
+      requestedByUserId: C.ctx.userId,
+    });
+    expect(out.kind).toBe("checkout");
+    expect(calls.creates.at(-1)!.startAt).toBeNull(); // no start_at: first charge now
+    // Still trialing until Razorpay confirms the payment.
+    expect(await subOf(C.tenantId)).toMatchObject({
+      providerAccountKey: "rzp_test_EnvKey123",
+      status: "TRIALING",
+    });
+  });
+
+  it("no webhook (local, or a missed one): opening Plan & usage asks Razorpay and catches up", async () => {
+    const sub = await subOf(C.tenantId);
+    // Razorpay charges and activates it, but the webhooks never reach us.
+    await new RecordingProvider(store).simulate(
+      sub.providerSubscriptionId!,
+      "charge",
+    );
+    expect((await subOf(C.tenantId)).status).toBe("TRIALING");
+    await refreshTenantSubscription(env, C.tenantId);
+    const after = await subOf(C.tenantId);
+    expect(after).toMatchObject({
+      status: "ACTIVE",
+      priceId: (await priceOf("starter")).id,
+      pendingPriceId: null,
+    });
+    expect(after.currentPeriodEnd).not.toBeNull();
+  });
+
+  it("a subscription Razorpay can't change (UPI/eMandate): ends at the period end, the new plan starts right after", async () => {
+    const before = await subOf(C.tenantId);
+    calls.refuseChange = true;
+    const pro = await priceOf("pro");
+    const out = await startCheckout(env, {
+      tenantId: C.tenantId,
+      priceId: pro.id,
+      requestedByUserId: C.ctx.userId,
+    });
+    calls.refuseChange = false;
+    expect(out).toMatchObject({ kind: "checkout" });
+    expect(calls.cancels.at(-1)).toEqual({
+      id: before.providerSubscriptionId,
+      atCycleEnd: true,
+    });
+    expect(calls.creates.at(-1)!.startAt?.getTime()).toBe(
+      before.currentPeriodEnd!.getTime(),
+    );
+    const after = await subOf(C.tenantId);
+    expect(after.providerSubscriptionId).not.toBe(
+      before.providerSubscriptionId,
+    );
+    // Still on Starter (paid until the period end); Pro is booked.
+    expect(after).toMatchObject({
+      status: "ACTIVE",
+      priceId: (await priceOf("starter")).id,
+      pendingPriceId: pro.id,
+    });
+  });
+
+  it("a card subscription is changed in place (a cheaper monthly rate: from the period end)", async () => {
+    // The booked Pro subscription starts and is charged; then a change Razorpay accepts.
+    const sub = await subOf(C.tenantId);
+    await new RecordingProvider(store).simulate(
+      sub.providerSubscriptionId!,
+      "charge",
+    );
+    await refreshTenantSubscription(env, C.tenantId);
+    const pro = await priceOf("pro");
+    expect(await subOf(C.tenantId)).toMatchObject({
+      status: "ACTIVE",
+      priceId: pro.id,
+      pendingPriceId: null,
+    });
+    // Pro yearly is ₹799.20 a month against ₹999: cheaper, so it applies at the period end.
+    const yearly = await priceOf("pro", "YEARLY");
+    const creates = calls.creates.length;
+    const out = await startCheckout(env, {
+      tenantId: C.tenantId,
+      priceId: yearly.id,
+      requestedByUserId: C.ctx.userId,
+    });
+    expect(out).toEqual({ kind: "changed", when: "cycle_end" });
+    expect(calls.creates.length).toBe(creates); // no new subscription
+    expect(await subOf(C.tenantId)).toMatchObject({
+      priceId: pro.id,
+      pendingPriceId: yearly.id,
+    });
+  });
+
+  describe("plan prices in Plans & features (admin)", () => {
+    let pctx: PlatformContext;
+    const pdeps = () => ({ db: platformDb, entitlements: noEntitlementCache });
+    beforeAll(async () => {
+      const admin = await platformDb.platformUser.findFirstOrThrow({
+        where: { email: "ops@platform.test" },
+      });
+      pctx = {
+        platformUserId: admin.id,
+        role: "SUPER_ADMIN",
+        permissions: new Set([
+          "platform.plans.manage",
+          "platform.tenants.view",
+        ]),
+      };
+    });
+    const onSale = async (code: string) =>
+      (await listPrices(platformDb))
+        .filter((p) => p.plan.code === code)
+        .map((p) => [p.plan.version, p.cycle, p.amountMinor]);
+
+    it("a new plan: prices (blank 6-month/yearly = 10%/20% off) are needed to publish; publishing makes its Razorpay plans", async () => {
+      const plan = await createSaasPlan(pdeps(), pctx, {
+        code: "elite",
+        name: "Elite",
+      });
+      await expectCode(
+        setPlanStatus(pdeps(), pctx, plan.id, "ACTIVE"),
+        "CONFLICT",
+      ); // no prices yet
+      await expectCode(
+        setPlanPrices(pdeps(), pctx, plan.id, { monthly: "abc" }),
+        "VALIDATION_FAILED",
+      );
+      expect(
+        await setPlanPrices(pdeps(), pctx, plan.id, {
+          monthly: "1499",
+          halfYearly: "",
+          yearly: "",
+        }),
+      ).toEqual({ MONTHLY: 149_900, HALF_YEARLY: 809_460, YEARLY: 1_439_040 });
+      // Own amounts are kept as typed (to the paisa).
+      await setPlanPrices(pdeps(), pctx, plan.id, {
+        monthly: "1499",
+        halfYearly: "7999",
+        yearly: "13999.50",
+      });
+      await setPlanStatus(pdeps(), pctx, plan.id, "ACTIVE");
+      expect(await onSale("elite")).toEqual([
+        [1, "MONTHLY", 149_900],
+        [1, "HALF_YEARLY", 799_900],
+        [1, "YEARLY", 1_399_950],
+      ]);
+      expect(await createProviderPlansForPlan(env, plan.id)).toEqual({
+        ok: true,
+        count: 3,
+      });
+      const rows = await platformDb.saasPlanPrice.findMany({
+        where: { planId: plan.id },
+      });
+      expect(
+        rows.every(
+          (r) =>
+            r.providerPlanId && r.providerAccountKey === "rzp_test_EnvKey123",
+        ),
+      ).toBe(true);
+      // Published: its prices change in Billing → Setup, not here.
+      await expectCode(
+        setPlanPrices(pdeps(), pctx, plan.id, { monthly: "999" }),
+        "CONFLICT",
+      );
+    });
+
+    it("a new version copies the prices; once published only the new version is on sale", async () => {
+      const v1 = await platformDb.saasPlan.findFirstOrThrow({
+        where: { code: "elite", version: 1 },
+      });
+      const v2 = await createPlanVersion(pdeps(), pctx, v1.id);
+      const copied = await platformDb.saasPlanPrice.findMany({
+        where: { planId: v2.id },
+      });
+      expect(copied).toHaveLength(3);
+      expect(copied.every((p) => p.providerPlanId === null)).toBe(true);
+      await setPlanPrices(pdeps(), pctx, v2.id, { monthly: "1999" });
+      await setPlanStatus(pdeps(), pctx, v2.id, "ACTIVE");
+      expect(await onSale("elite")).toEqual([
+        [2, "MONTHLY", 199_900],
+        [2, "HALF_YEARLY", 1_079_460],
+        [2, "YEARLY", 1_919_040],
+      ]);
+      // Tidy up: this test plan isn't on sale for the tests below.
+      await setPlanStatus(pdeps(), pctx, v1.id, "RETIRED");
+      await setPlanStatus(pdeps(), pctx, v2.id, "RETIRED");
+      expect(await onSale("elite")).toEqual([]);
+    });
   });
 });
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createFloorGym, memberSignIn, passOtp, signIn } from "./fixtures";
+import { createFloorGym, memberSignIn, signIn } from "./fixtures";
 
 test.skip(({ isMobile }) => isMobile, "flows run on desktop only");
 
@@ -36,7 +36,6 @@ test("QR check-in from the member card, and replay is refused", async ({
 
   // Staff scans it (keyboard-wedge input = the camera's decoded value).
   await signIn(page, owner.email, owner.password);
-  await passOtp(page, owner.email);
   await expect(page.getByRole("heading", { name: /^Welcome/ })).toBeVisible();
   await page.goto("/scan");
   await page.getByLabel("Scanner input").fill(code);
@@ -86,7 +85,6 @@ test("a full class puts members on the waitlist and a cancellation promotes them
 
   // Staff create a one-off class tomorrow with one place.
   await signIn(page, owner.email, owner.password);
-  await passOtp(page, owner.email);
   await expect(page.getByRole("heading", { name: /^Welcome/ })).toBeVisible();
   const tomorrow = new Date(Date.now() + 24 * 3_600_000).toLocaleDateString(
     "en-CA",

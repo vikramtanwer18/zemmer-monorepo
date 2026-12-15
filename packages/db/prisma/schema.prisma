@@ -324,6 +324,8 @@ model TenantSubscription {
   currentPeriodStart     DateTime?          @map("current_period_start")
   priceId                String?            @map("price_id") @db.Uuid
   providerSubscriptionId String?            @unique @map("provider_subscription_id")
+  /// Key id of the Razorpay account that created providerSubscriptionId.
+  providerAccountKey     String?            @map("provider_account_key")
   /// Provider's own status (created, authenticated, active, pending, halted, …).
   providerStatus         String?            @map("provider_status")
   cancelAtPeriodEnd      Boolean            @default(false) @map("cancel_at_period_end")
@@ -2848,14 +2850,16 @@ enum AnnouncementAudience {
 
 /// Price of a plan version per billing cycle, mapped to the provider's plan id.
 model SaasPlanPrice {
-  id             String       @id @default(uuid()) @db.Uuid
-  planId         String       @map("plan_id") @db.Uuid
-  cycle          BillingCycle
-  amountMinor    BigInt       @map("amount_minor")
-  currency       String       @default("INR")
-  providerPlanId String?      @map("provider_plan_id")
-  active         Boolean      @default(true)
-  createdAt      DateTime     @default(now()) @map("created_at")
+  id                 String       @id @default(uuid()) @db.Uuid
+  planId             String       @map("plan_id") @db.Uuid
+  cycle              BillingCycle
+  amountMinor        BigInt       @map("amount_minor")
+  currency           String       @default("INR")
+  providerPlanId     String?      @map("provider_plan_id")
+  /// Key id of the Razorpay account that created providerPlanId (never reused across accounts/modes).
+  providerAccountKey String?      @map("provider_account_key")
+  active             Boolean      @default(true)
+  createdAt          DateTime     @default(now()) @map("created_at")
 
   plan          SaasPlan             @relation(fields: [planId], references: [id])
   subscriptions TenantSubscription[] @relation("SubscriptionPrice")
@@ -4916,6 +4920,9 @@ model AiProvider {
   apiKeyHint          String?   @map("api_key_hint")
   timeoutMs           Int       @default(30000) @map("timeout_ms")
   maxTokens           Int       @default(800) @map("max_tokens")
+  /// The one provider the Copilot uses (at most one row is active; switched in Admin → AI provider).
+  active              Boolean   @default(false)
+  /// Copilot on/off. With the rate and log retention, read from the active provider.
   enabled             Boolean   @default(false)
   /// Detected by "Test connection": null = not tested. False = Copilot uses the fallback summary.
   supportsTools       Boolean?  @map("supports_tools")

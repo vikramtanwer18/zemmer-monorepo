@@ -1,7 +1,7 @@
 {
   "id": "/m/",
-  "name": "My Gym",
-  "short_name": "My Gym",
+  "name": "Zemmer",
+  "short_name": "Zemmer",
   "description": "Your gym membership, classes and check-in",
   "start_url": "/m/",
   "scope": "/m/",

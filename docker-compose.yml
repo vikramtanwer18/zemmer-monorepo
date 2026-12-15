@@ -66,17 +66,6 @@ services:
       "
     restart: "no"
 
-  mailpit:
-    image: axllent/mailpit
-    ports:
-      - "1025:1025"
-      - "8025:8025"
-    healthcheck:
-      test: ["CMD", "/mailpit", "readyz"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
 volumes:
   postgres-data:
   redis-data:

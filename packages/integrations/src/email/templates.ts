@@ -66,6 +66,54 @@ export function otpEmail(input: {
   };
 }
 
+/** Sign-up: the 6-digit code that verifies a new account's email (no link). */
+export function verifyEmailCodeEmail(input: {
+  brand: string;
+  name: string;
+  code: string;
+  minutes: number;
+}): RenderedEmail {
+  return {
+    subject: `${input.code} is your ${input.brand} verification code`,
+    html: layout({
+      brand: input.brand,
+      heading: `Hi ${input.name}, verify your email`,
+      paragraphs: [
+        `Enter this code to finish creating your account. It expires in ${input.minutes} minutes.`,
+      ],
+      code: input.code,
+      footer: `${NOT_YOU} Never share this code with anyone.`,
+    }),
+    text: `Hi ${input.name},\n\nYour verification code is ${input.code}. It expires in ${input.minutes} minutes.\n\n${NOT_YOU}`,
+  };
+}
+
+/**
+ * Someone signed up with an email that already has a verified account. The sign-up page looks the
+ * same either way (no account enumeration); the owner of the inbox learns what to do instead.
+ */
+export function accountExistsEmail(input: {
+  brand: string;
+  name: string;
+  signInUrl: string;
+  resetUrl: string;
+}): RenderedEmail {
+  return {
+    subject: `You already have a ${input.brand} account`,
+    html: layout({
+      brand: input.brand,
+      heading: `Hi ${input.name}, you already have an account`,
+      paragraphs: [
+        "Someone, probably you, tried to sign up with this email. No new account was created and no code is needed: sign in with your password.",
+        `Forgot your password? Reset it here: ${input.resetUrl}`,
+      ],
+      action: { label: "Sign in", url: input.signInUrl },
+      footer: NOT_YOU,
+    }),
+    text: `Hi ${input.name},\n\nYou already have a ${input.brand} account with this email, so no new account was created and no code is needed. Sign in with your password: ${input.signInUrl}\n\nForgot your password? ${input.resetUrl}\n\n${NOT_YOU}`,
+  };
+}
+
 export function verifyEmailEmail(input: {
   brand: string;
   name: string;

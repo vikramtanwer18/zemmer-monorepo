@@ -118,6 +118,8 @@ export async function sendEmail(
           subject: message.subject,
           text: message.text,
           html,
+          // A retried job never sends the same notification twice (Resend keeps keys 24 h).
+          idempotencyKey: `notification-${ctx.envelope.data.notificationId}`,
         });
       },
     ),

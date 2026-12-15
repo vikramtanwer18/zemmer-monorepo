@@ -1,10 +1,8 @@
 import "server-only";
-import { loadEnv, webEnvSchema, type WebEnv } from "@gym/env";
+import { cachedEnv, loadEnv, webEnvSchema, type WebEnv } from "@gym/env";
 
-let cached: WebEnv | undefined;
-
-/** Validated server environment. Validates on first call, then caches. */
-export function getEnv(): WebEnv {
-  cached ??= loadEnv(webEnvSchema);
-  return cached;
-}
+/**
+ * Validated server environment. Validated once in production; in development again after `.env`
+ * changes (the services rebuild with it, e.g. a new email provider).
+ */
+export const getEnv: () => WebEnv = cachedEnv(() => loadEnv(webEnvSchema));

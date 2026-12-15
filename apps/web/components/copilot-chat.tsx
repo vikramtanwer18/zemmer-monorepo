@@ -3,7 +3,7 @@
 import type { CopilotAnswer, TaskProposal } from "@gym/core/copilot";
 import { Alert, Button } from "@gym/ui";
 import { Sparkles } from "lucide-react";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   askCopilotAction,
   createProposedTaskAction,
@@ -130,6 +130,23 @@ export function CopilotChat({
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [pending, start] = useTransition();
+  const lastTurnRef = useRef<HTMLLIElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  // Keeps the conversation in view as it grows: a new question (and "Looking at your data…") scrolls
+  // to the bottom; a new answer scrolls to its top, so a long one is read from the start. The page
+  // scrolls (the chat isn't a fixed-height box); scroll margins keep clear of the sticky header and
+  // the sticky question box.
+  useEffect(() => {
+    if (turns.length === 0 && !pending) return;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)")
+      .matches;
+    const behavior: ScrollBehavior = smooth ? "smooth" : "auto";
+    const last = turns.at(-1);
+    if (!pending && last && last.role !== "user")
+      lastTurnRef.current?.scrollIntoView({ block: "start", behavior });
+    else endRef.current?.scrollIntoView({ block: "end", behavior });
+  }, [turns, pending]);
   const ask = (q: string) => {
     const text = q.trim();
     if (text.length < 3 || pending) return;
@@ -183,7 +200,8 @@ export function CopilotChat({
         {turns.map((t, i) => (
           <li
             key={i}
-            className={t.role === "user" ? "self-end" : "self-stretch"}
+            ref={i === turns.length - 1 ? lastTurnRef : undefined}
+            className={`scroll-mt-20 ${t.role === "user" ? "self-end" : "self-stretch"}`}
           >
             {t.role === "user" ? (
               <p className="max-w-xl rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">
@@ -264,6 +282,8 @@ export function CopilotChat({
           </li>
         )}
       </ol>
+      {/* Scroll target below the last message, clear of the sticky question box. */}
+      <div ref={endRef} aria-hidden="true" className="scroll-mb-24" />
       <form
         className="sticky bottom-0 flex gap-2 border-t border-border bg-background py-3"
         onSubmit={(e) => {

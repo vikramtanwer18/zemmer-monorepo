@@ -344,12 +344,17 @@ export class RazorpaySubscriptionProvider implements SubscriptionProvider {
     totalCount: number;
     notes: Record<string, string>;
     customerNotify: boolean;
+    startAt?: Date | null;
   }) {
     const sub = await this.client.call("POST", "/subscriptions", {
       plan_id: input.planId,
       total_count: input.totalCount,
       customer_notify: input.customerNotify,
       notes: input.notes,
+      // Unix seconds; Razorpay refuses a time in the past.
+      ...(input.startAt
+        ? { start_at: Math.floor(input.startAt.getTime() / 1000) }
+        : {}),
     });
     const s = toSubscription(sub);
     return { ...s, shortUrl: s.shortUrl ?? null };
@@ -373,7 +378,11 @@ export class RazorpaySubscriptionProvider implements SubscriptionProvider {
     );
   }
 
-  /** PATCH /subscriptions/{id} — field names from the docs' response section; verify live. */
+  /**
+   * PATCH /subscriptions/{id} (plan_id, schedule_change_at "now" | "cycle_end"). Razorpay refuses it
+   * (400) for UPI and eMandate subscriptions and outside authenticated/active; callers fall back to
+   * cancel-at-cycle-end + a new subscription.
+   */
   async changePlan(id: string, planId: string, when: "now" | "cycle_end") {
     return toSubscription(
       await this.client.call(

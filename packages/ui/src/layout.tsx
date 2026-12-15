@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "./cn";
+import { ZemmerLogo } from "./zemmer-logo";
 
 const alertTones = {
   info: { box: "border-info/30 bg-info-soft text-info", icon: Info },
@@ -342,9 +343,10 @@ export function AuthCard({
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
-        <p className="mb-6 text-center text-lg font-semibold text-primary">
-          {brand}
-        </p>
+        <div className="mb-6 flex justify-center">
+          {/* The platform logo; `brand` is its accessible name (e.g. "Zemmer Platform"). */}
+          <ZemmerLogo title={brand} className="h-9 w-auto" />
+        </div>
         <div className="rounded-lg border border-border bg-surface p-6 shadow-sm sm:p-8">
           <h1 className="text-xl font-semibold text-foreground">{title}</h1>
           {description && (

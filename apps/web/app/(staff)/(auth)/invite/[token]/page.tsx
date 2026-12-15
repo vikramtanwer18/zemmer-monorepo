@@ -1,16 +1,10 @@
 import { getInvitationPreview } from "@gym/core/tenancy";
-import {
-  ActionForm,
-  Alert,
-  AuthCard,
-  Button,
-  LinkButton,
-  SubmitButton,
-} from "@gym/ui";
+import { ActionForm, Alert, Button, LinkButton, SubmitButton } from "@gym/ui";
 import type { Metadata } from "next";
 import { services } from "@/lib/services";
 import { getSessionState } from "@/lib/session";
 import { acceptInvitationAction, signOutAction } from "../../actions";
+import { AuthSplit } from "../../_components/auth-split";
 
 export const metadata: Metadata = { title: "Invitation" };
 
@@ -34,14 +28,14 @@ export default async function InvitePage({
           ? "This invitation has already been accepted."
           : "This invitation was cancelled.";
     return (
-      <AuthCard brand={brand} title="Invitation">
+      <AuthSplit brand={brand} title="Invitation">
         <Alert tone="warning">{message}</Alert>
         <p className="mt-4 text-sm">
           <a className="text-primary underline" href="/sign-in">
             Go to sign in
           </a>
         </p>
-      </AuthCard>
+      </AuthSplit>
     );
   }
 
@@ -49,7 +43,7 @@ export default async function InvitePage({
   const sameEmail = signedIn && state.user.email === preview.email;
 
   return (
-    <AuthCard
+    <AuthSplit
       brand={brand}
       title={`Join ${preview.tenantName}`}
       description={
@@ -99,6 +93,6 @@ export default async function InvitePage({
           <SubmitButton className="w-full">Accept invitation</SubmitButton>
         </ActionForm>
       )}
-    </AuthCard>
+    </AuthSplit>
   );
 }

@@ -7,7 +7,7 @@ import { AppError } from "../errors";
 import { readPlatformSettings } from "../platform-settings";
 import { parseInput } from "../validation";
 import { nowOf, type CoreDeps } from "./deps";
-import { onboardingSchema } from "./schemas";
+import { onboardingSchema, ownerOnboardingFormSchema } from "./schemas";
 
 export function slugify(name: string): string {
   const slug = name
@@ -36,6 +36,19 @@ export type OnboardingResult = {
   tenantId: string;
   status: "ACTIVE" | "PENDING_APPROVAL";
 };
+
+/**
+ * The self-serve onboarding form (gym name, business name, state, city, first branch). Everything
+ * else keeps its default (Asia/Kolkata, INR) and is edited later in Settings.
+ */
+export async function onboardOwnerFromForm(
+  deps: CoreDeps,
+  owner: Parameters<typeof createTenantForOwner>[1],
+  rawInput: unknown,
+): Promise<OnboardingResult> {
+  const input = parseInput(ownerOnboardingFormSchema, rawInput);
+  return createTenantForOwner(deps, owner, input);
+}
 
 /**
  * Owner self-signup: creates tenant, subscription (trial), settings, first branch, membership and

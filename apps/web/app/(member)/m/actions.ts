@@ -17,6 +17,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { formAction, runAction } from "@/lib/action";
+import { isEmailNotVerified, verifyEmailPath } from "@/lib/email-code";
 import { getMemberContext, getSignedInUser } from "@/lib/member-session";
 import { services } from "@/lib/services";
 import { safeNext } from "@/lib/session";
@@ -39,11 +40,22 @@ export async function memberSignInAction(
 ): Promise<FormActionResult> {
   const result = await runAction(async () => {
     const input = parseInput(signInSchema, formDataToObject(form));
-    await services().auth.api.signInEmail({
-      body: { email: input.email, password: input.password, rememberMe: true },
-      headers: new Headers(await headers()),
-    });
-    return memberNext(input.next);
+    const next = memberNext(input.next);
+    try {
+      await services().auth.api.signInEmail({
+        body: {
+          email: input.email,
+          password: input.password,
+          rememberMe: true,
+        },
+        headers: new Headers(await headers()),
+      });
+    } catch (err) {
+      // Email not verified yet: a fresh code is on its way; enter it, then back to the app.
+      if (isEmailNotVerified(err)) return verifyEmailPath(input.email, next);
+      throw err;
+    }
+    return next;
   });
   if (!result.ok) return result;
   redirect(result.data);

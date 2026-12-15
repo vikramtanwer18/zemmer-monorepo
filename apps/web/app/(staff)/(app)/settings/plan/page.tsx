@@ -1,5 +1,5 @@
 import { hasPermission } from "@gym/core/authz";
-import { getMyBilling } from "@gym/core/saas-billing";
+import { getMyBilling, refreshMySubscription } from "@gym/core/saas-billing";
 import { getTenantOverview } from "@gym/core/tenancy";
 import {
   Alert,
@@ -64,10 +64,17 @@ export default async function PlanPage({
   if (!hasPermission(ctx, "subscription.view")) return <NoAccess />;
   const sp = await searchParams;
   const deps = services().deps;
-  const [overview, billing] = [
-    await getTenantOverview(deps, ctx),
-    await getMyBilling(deps, ctx),
-  ];
+  let billing = await getMyBilling(deps, ctx);
+  // Back from Razorpay's payment page (or a webhook not in yet): ask Razorpay now.
+  if (
+    billing.hasProviderSubscription &&
+    (await refreshMySubscription(deps, ctx, {
+      adminUrl: services().adminUrl,
+      secret: services().internalSecret,
+    }))
+  )
+    billing = await getMyBilling(deps, ctx);
+  const overview = await getTenantOverview(deps, ctx);
   const canManage = hasPermission(ctx, "subscription.manage");
   const cycle =
     CYCLES.find((c) => c.value === str(sp.cycle))?.value ??
@@ -174,6 +181,12 @@ export default async function PlanPage({
         </Alert>
       )}
 
+      {billing.status === "TRIALING" && canManage && (
+        <Alert tone="info" className="mb-4">
+          Choosing a plan charges its first payment right away and starts the
+          paid plan today; the rest of your free trial ends then.
+        </Alert>
+      )}
       <section aria-labelledby="plans" className="mb-8">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 id="plans" className="text-base font-semibold">

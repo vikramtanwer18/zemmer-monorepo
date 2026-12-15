@@ -78,17 +78,27 @@ export async function signIn(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-/** On /verify: asks for a code, reads it from Mailpit and submits it. */
+/** Sign-up: reads the emailed 6-digit code and enters it on the "Verify your email" page. */
+export async function enterSignupCode(page: Page, email: string) {
+  await expect(
+    page.getByRole("heading", { name: "Verify your email" }),
+  ).toBeVisible();
+  const mail = await waitForEmail(email, { subject: /verification code/ });
+  await page.getByLabel("6-digit code").fill(otpCode(mail.text));
+  await page.getByRole("button", { name: "Verify email" }).click();
+}
+
+/**
+ * On /verify ("Check it's you", only when the gym requires a sign-in code): the code is emailed
+ * when the page opens; reads it from the captured emails and submits it.
+ */
 export async function passOtp(page: Page, email: string) {
-  await clearRateLimits();
   await expect(
     page.getByRole("heading", { name: "Check it's you" }),
   ).toBeVisible();
-  const sentAfter = new Date(Date.now() - 1000);
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  await expect(
-    page.getByText("We've emailed you a 6-digit code"),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resend code" })).toBeVisible();
+  // Sent while the page rendered, just before this step (each test uses a fresh address).
+  const sentAfter = new Date(Date.now() - 60_000);
   const mail = await waitForEmail(email, {
     subject: /sign-in code/,
     after: sentAfter,

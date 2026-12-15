@@ -4,6 +4,7 @@ import { z } from "zod";
 import { redactForAudit } from "../audit";
 import { FEATURES, type EntitlementCache } from "../entitlements";
 import { AppError } from "../errors";
+import { divideHalfUp, parseMajorToMinor } from "../money";
 import { PLATFORM_SETTINGS, readPlatformSettings } from "../platform-settings";
 import { findActivePlan, slugify } from "../tenancy/onboarding";
 import { INVITATION_TTL_DAYS } from "../tenancy/staff";
@@ -581,7 +582,7 @@ export async function listPlans(deps: PlatformDeps, ctx: PlatformContext) {
   requirePlatformPermission(ctx, "platform.tenants.view");
   const [plans, features, counts] = await Promise.all([
     deps.db.saasPlan.findMany({
-      include: { features: true },
+      include: { features: true, prices: { where: { active: true } } },
       orderBy: [{ code: "asc" }, { version: "desc" }],
     }),
     deps.db.feature.findMany({ orderBy: [{ module: "asc" }, { key: "asc" }] }),
@@ -680,6 +681,19 @@ export async function createPlanVersion(
       await tx.$executeRaw`INSERT INTO platform.plan_feature (plan_id, feature_key, value)
         VALUES (${plan.id}::uuid, ${f.featureKey}, ${JSON.stringify(f.value ?? null)}::jsonb)`;
     }
+    // The prices come along too (editable in the draft); Razorpay plans are made at publish.
+    const prices = await tx.saasPlanPrice.findMany({
+      where: { planId: source.id, active: true },
+    });
+    for (const p of prices)
+      await tx.saasPlanPrice.create({
+        data: {
+          planId: plan.id,
+          cycle: p.cycle,
+          amountMinor: p.amountMinor,
+          currency: p.currency,
+        },
+      });
     await recordPlatformAudit(tx, ctx, {
       action: "plan.version_created",
       entityType: "SaasPlan",
@@ -690,6 +704,117 @@ export async function createPlanVersion(
       },
     });
     return plan;
+  });
+}
+
+// --- plan prices (draft plans; a published plan's prices change in Billing → Setup) ---------
+
+export const PLAN_CYCLES = ["MONTHLY", "HALF_YEARLY", "YEARLY"] as const;
+/** Razorpay's smallest amount (₹1). */
+const MIN_PRICE_MINOR = 100;
+/** ₹10,00,000: a typo guard, not a business limit. */
+const MAX_PRICE_MINOR = 100_000_000;
+
+/**
+ * The usual prices from a monthly price: every 6 months 10% off (× 5.4), yearly 20% off (× 9.6),
+ * to the paisa (half up). Integer maths only.
+ */
+export function suggestedCyclePrices(monthlyMinor: number) {
+  const of = (tenths: number) =>
+    Number(divideHalfUp(BigInt(monthlyMinor) * BigInt(tenths), 10n));
+  return { MONTHLY: monthlyMinor, HALF_YEARLY: of(54), YEARLY: of(96) };
+}
+
+const priceField = (label: string, required: boolean) =>
+  z
+    .string()
+    .trim()
+    .transform((v, ctx) => {
+      if (v === "") {
+        if (required)
+          ctx.addIssue({
+            code: "custom",
+            message: `Enter the ${label} price.`,
+          });
+        return null;
+      }
+      const minor = parseMajorToMinor(v);
+      if (
+        minor === null ||
+        minor < MIN_PRICE_MINOR ||
+        minor > MAX_PRICE_MINOR
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message:
+            "Enter an amount in rupees, at least ₹1 (e.g. 499 or 2694.60).",
+        });
+        return null;
+      }
+      return minor;
+    });
+
+const planPricesSchema = z.object({
+  monthly: priceField("monthly", true),
+  // Blank: 10% off for 6 months, 20% off yearly.
+  halfYearly: priceField("6-month", false).optional(),
+  yearly: priceField("yearly", false).optional(),
+});
+
+/**
+ * Sets a DRAFT plan's prices (GST included) for the three billing cycles. Blank 6-month / yearly
+ * prices follow the monthly one (10% / 20% off). Razorpay plans are created when it is published.
+ */
+export async function setPlanPrices(
+  deps: PlatformDeps,
+  ctx: PlatformContext,
+  planId: string,
+  raw: unknown,
+) {
+  requirePlatformPermission(ctx, "platform.plans.manage");
+  const input = parseInput(planPricesSchema, raw);
+  const suggested = suggestedCyclePrices(input.monthly!);
+  const amounts = {
+    MONTHLY: input.monthly!,
+    HALF_YEARLY: input.halfYearly ?? suggested.HALF_YEARLY,
+    YEARLY: input.yearly ?? suggested.YEARLY,
+  };
+  return deps.db.$transaction(async (tx) => {
+    const plan = await tx.saasPlan.findUnique({ where: { id: planId } });
+    if (!plan) throw new AppError("NOT_FOUND", "Plan not found.");
+    if (plan.status !== "DRAFT")
+      throw new AppError(
+        "CONFLICT",
+        "A published plan's prices are changed in Billing → Setup (or create a new version).",
+      );
+    for (const cycle of PLAN_CYCLES)
+      await tx.saasPlanPrice.upsert({
+        where: { planId_cycle: { planId, cycle } },
+        create: {
+          planId,
+          cycle,
+          amountMinor: BigInt(amounts[cycle]),
+          currency: plan.currency,
+        },
+        update: {
+          amountMinor: BigInt(amounts[cycle]),
+          active: true,
+          // A new amount needs a new Razorpay plan (they can't be edited).
+          providerPlanId: null,
+          providerAccountKey: null,
+        },
+      });
+    await tx.saasPlan.update({
+      where: { id: planId },
+      data: { priceMonthlyMinor: BigInt(amounts.MONTHLY) },
+    });
+    await recordPlatformAudit(tx, ctx, {
+      action: "plan.prices_set",
+      entityType: "SaasPlan",
+      entityId: planId,
+      after: amounts,
+    });
+    return amounts;
   });
 }
 
@@ -748,6 +873,17 @@ export async function setPlanStatus(
         "CONFLICT",
         `A ${plan.status.toLowerCase()} plan can't be set to ${status.toLowerCase()}.`,
       );
+    if (status === "ACTIVE") {
+      // A published plan must be buyable on every billing cycle.
+      const priced = await tx.saasPlanPrice.count({
+        where: { planId, active: true, amountMinor: { gte: MIN_PRICE_MINOR } },
+      });
+      if (priced < PLAN_CYCLES.length)
+        throw new AppError(
+          "CONFLICT",
+          "Add the monthly, 6-month and yearly prices before publishing.",
+        );
+    }
     const updated = await tx.saasPlan.update({
       where: { id: planId },
       data: { status },

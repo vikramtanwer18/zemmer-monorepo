@@ -136,6 +136,28 @@ export class OtpService {
     await this.options.sendCode(input.email, code, OTP_TTL_MS / 60_000);
   }
 
+  /**
+   * Emails a code when the session has none that still works (opening the "Check it's you" page
+   * sends it, no button needed). A reload doesn't send another while the last one is usable.
+   * Returns whether a code was sent now.
+   */
+  async sendIfNone(input: {
+    sessionId: string;
+    userId: string;
+    email: string;
+    ip: string | null;
+  }): Promise<boolean> {
+    const latest = await this.options.store.latest(input.sessionId);
+    const usable =
+      latest &&
+      !latest.consumedAt &&
+      latest.expiresAt > this.now() &&
+      latest.attempts < OTP_MAX_ATTEMPTS;
+    if (usable) return false;
+    await this.send(input);
+    return true;
+  }
+
   /** Verifies a code and marks the session as having passed the second factor. */
   async verify(input: {
     sessionId: string;
@@ -158,7 +180,10 @@ export class OtpService {
     const result = checkOtp(challenge, code, now, this.options.secret);
     switch (result.status) {
       case "none":
-        throw new AppError("VALIDATION_FAILED", "Send yourself a code first.");
+        throw new AppError(
+          "VALIDATION_FAILED",
+          "No code is waiting. Press Resend code to get one.",
+        );
       case "expired":
         throw new AppError(
           "VALIDATION_FAILED",

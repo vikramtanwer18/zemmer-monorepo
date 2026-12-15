@@ -570,8 +570,8 @@ export async function copilotUsage(
     available:
       ai.fake === true ||
       !!(
-        await tx.aiProvider.findUnique({
-          where: { id: "default" },
+        await tx.aiProvider.findFirst({
+          where: { active: true },
           select: { enabled: true },
         })
       )?.enabled,

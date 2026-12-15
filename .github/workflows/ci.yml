@@ -93,12 +93,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-      # Sign-up verification and OTP emails are read from Mailpit by the e2e tests.
-      mailpit:
-        image: axllent/mailpit:latest
-        ports:
-          - 1025:1025
-          - 8025:8025
     steps:
       - uses: actions/checkout@v4
 
@@ -122,7 +116,10 @@ jobs:
 
       - run: pnpm --filter web exec playwright install --with-deps chromium
 
+      # Emails are captured to <repo>/.dev-mail (read by the tests); nothing is sent.
       - run: pnpm test:e2e
+        env:
+          EMAIL_PROVIDER: file
 
       - name: Upload Playwright reports
         if: failure()

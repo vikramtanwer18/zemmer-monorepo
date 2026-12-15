@@ -1,5 +1,6 @@
 import {
   PERMISSIONS,
+  roleMfa,
   TENANT_ROLE_KEYS,
   TENANT_ROLES,
   type PermissionKey,
@@ -44,7 +45,7 @@ export function renderPermissionsDoc(): string {
     "| Role | Email OTP |",
     "| --- | --- |",
     ...TENANT_ROLE_KEYS.map((role) => {
-      const mfa = TENANT_ROLES[role].mfa;
+      const mfa = roleMfa(role);
       const text =
         mfa === "required"
           ? "Always (no trusted-device skip)"

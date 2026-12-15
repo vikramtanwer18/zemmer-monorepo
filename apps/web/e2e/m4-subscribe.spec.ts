@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 import {
   createPaymentsGym,
   ensureFakePlatformAccount,
-  passOtp,
   signIn,
 } from "./fixtures";
 
@@ -24,7 +23,6 @@ test("owner subscribes: plan → test checkout → webhook → active, with a Sa
   );
   const { owner } = await createPaymentsGym();
   await signIn(page, owner.email, owner.password);
-  await passOtp(page, owner.email);
   await expect(page.getByRole("heading", { name: /^Welcome/ })).toBeVisible();
 
   await page.goto("/settings/plan");

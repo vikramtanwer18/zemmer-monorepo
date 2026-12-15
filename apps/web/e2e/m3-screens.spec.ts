@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createFloorGym, memberSignIn, passOtp, signIn } from "./fixtures";
+import { createFloorGym, memberSignIn, signIn } from "./fixtures";
 
 // Every M3 screen renders, without sideways scrolling, on desktop (1366 px) and phone (390 px).
 // Screenshots land in test-results/ for a visual check.
@@ -38,7 +38,6 @@ test("staff M3 screens", async ({ page }) => {
   test.setTimeout(120_000);
   const { owner, members } = await createFloorGym(["Kiran"]);
   await signIn(page, owner.email, owner.password);
-  await passOtp(page, owner.email);
   await expect(page.getByRole("heading", { name: /^Welcome/ })).toBeVisible();
 
   await visit(page, "/scan", /Scan member passes/, "scan");

@@ -17,10 +17,15 @@ import type { OtpService } from "@gym/auth/otp";
 import type { PrismaClient } from "@gym/db";
 import {
   createEmailSender,
+  describeSendError,
+  emailConfigFromEnv,
   memberAppInviteEmail,
+  reportSendFailures,
   staffInviteEmail,
   type EmailSender,
 } from "@gym/integrations/email";
+import { createLogger } from "@gym/core/logger";
+import type { WebEnv } from "@gym/env";
 import { paymentProviderFactory } from "@gym/integrations/payments";
 import { whatsappClientFactory } from "@gym/integrations/whatsapp";
 import { redisCopilotLimiter, type CopilotServices } from "@gym/core/copilot";
@@ -61,31 +66,35 @@ export type WebServices = {
 };
 
 const globalForServices = globalThis as typeof globalThis & {
-  __gymWebServices?: WebServices;
+  __gymWebServices?: { env: WebEnv; services: WebServices };
 };
 
-/** Built on first use (never at import), so `next build` needs no secrets. */
+let log: ReturnType<typeof createLogger> | undefined;
+
+/**
+ * Built on first use (never at import), so `next build` needs no secrets. Rebuilt when the
+ * environment changes (development: a saved `.env`, e.g. a new email provider, takes effect at once).
+ */
 export function services(): WebServices {
-  if (globalForServices.__gymWebServices)
-    return globalForServices.__gymWebServices;
   const env = getEnv();
+  const cached = globalForServices.__gymWebServices;
+  if (cached?.env === env) return cached.services;
   const db = getDb();
   const redis = getRedis();
-  const email = createEmailSender(
-    env.EMAIL_PROVIDER === "ses"
-      ? {
-          provider: "ses",
-          from: env.EMAIL_FROM,
-          region: env.SES_REGION ?? env.S3_REGION,
-        }
-      : env.EMAIL_PROVIDER === "memory"
-        ? { provider: "memory", from: env.EMAIL_FROM }
-        : {
-            provider: "smtp",
-            from: env.EMAIL_FROM,
-            host: env.SMTP_HOST ?? "localhost",
-            port: env.SMTP_PORT ?? 1025,
-          },
+  const email = reportSendFailures(
+    createEmailSender(emailConfigFromEnv(env, env.S3_REGION)),
+    (err, message) => {
+      log ??= createLogger({ name: "email", level: env.LOG_LEVEL });
+      // The domain only: the address is personal data, and the subject can carry a sign-in code.
+      log.error(
+        {
+          provider: env.EMAIL_PROVIDER,
+          toDomain: message.to.split("@")[1],
+          reason: describeSendError(err),
+        },
+        "email not sent",
+      );
+    },
   );
   const limiter = new RateLimiter(redis, "gym:rl:tenant");
   const google =
@@ -188,6 +197,6 @@ export function services(): WebServices {
       });
     },
   };
-  globalForServices.__gymWebServices = built;
+  globalForServices.__gymWebServices = { env, services: built };
   return built;
 }

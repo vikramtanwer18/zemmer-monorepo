@@ -29,8 +29,8 @@ export default async function SecuritySettingsPage() {
       <SettingsTabs current="/settings/security" />
       <div className="max-w-2xl">
         <Alert tone="info" className="mb-6">
-          Owners and administrators always confirm sign-in with a code sent to
-          their email.
+          Off by default: everyone signs in with their email and password. Turn
+          this on to also ask for a code sent to their email.
         </Alert>
         <ActionForm
           action={updateSecurityAction}
@@ -39,8 +39,8 @@ export default async function SecuritySettingsPage() {
           <fieldset disabled={!canEdit}>
             <CheckboxField
               name="require2faForStaff"
-              label="Require an email code for all staff"
-              hint="Managers, receptionists, sales staff, trainers and accountants confirm sign-in with a code. They may trust a device for 30 days."
+              label="Require an email code at sign-in for all staff"
+              hint="Owners, administrators, managers, receptionists, sales staff, trainers and accountants confirm sign-in with a code. They may trust a device for 30 days."
               defaultChecked={settings.security.require2faForStaff}
             />
           </fieldset>

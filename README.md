@@ -11,7 +11,7 @@ Needs Node 24, pnpm and Docker.
 ```bash
 cp .env.example .env
 pnpm install
-pnpm services:up        # Postgres, Redis, MinIO, Mailpit
+pnpm services:up        # Postgres, Redis, MinIO
 pnpm db:migrate
 SEED_DEMO_PASSWORD='choose-one' SEED_ADMIN_EMAIL=you@example.com SEED_ADMIN_PASSWORD='at-least-12-chars' pnpm db:seed
 pnpm dev                # web :3000, admin :3001, worker health :4100
@@ -19,7 +19,8 @@ pnpm dev                # web :3000, admin :3001, worker health :4100
 
 Demo gyms: **Iron Temple Jaipur** (2 branches, a user for every role, e.g. `owner@irontemple.test`,
 `reception@irontemple.test`) and **Pulse Fitness Pune**. Owners, administrators and platform admins
-confirm every sign-in with an emailed code: open Mailpit at http://localhost:8025 to read it.
+confirm every sign-in with an emailed code. Email goes through **Resend** (set `RESEND_API_KEY` in `.env`);
+mail to the demo `*.test` addresses is never sent but kept locally: run `pnpm dev:mail owner@irontemple.test` to read the code.
 
 Project docs: [CLAUDE.md](CLAUDE.md) (rules) · [docs/DECISIONS.md](docs/DECISIONS.md) ·
 [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
@@ -37,7 +38,7 @@ Project docs: [CLAUDE.md](CLAUDE.md) (rules) · [docs/DECISIONS.md](docs/DECISIO
 | `pnpm docs:permissions`                    | Regenerates `docs/PERMISSIONS.md`                  |
 | `curl -X POST localhost:3000/api/dev/ping` | Queues a test job; the worker logs "pong"          |
 
-Local consoles: MinIO http://localhost:9001 (gym_minio / gym_minio_dev_pw), Mailpit http://localhost:8025.
+Local consoles: MinIO http://localhost:9001 (gym_minio / gym_minio_dev_pw). Local inbox for test addresses: `pnpm dev:mail`.
 
 # Milestone Plan
 

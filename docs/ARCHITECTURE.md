@@ -29,7 +29,7 @@ flowchart LR
     pg[("PostgreSQL\nschemas: platform, app, platform_api")]
     redis[("Redis\nqueues, rate limits, entitlement cache")]
     s3[("S3 / MinIO\nprivate bucket")]
-    mail[(SES / Mailpit)]
+    mail[(Resend)]
   end
 
   staff --> web

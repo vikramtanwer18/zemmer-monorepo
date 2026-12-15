@@ -16,7 +16,12 @@ function logger() {
 const AUTH_MESSAGES: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: "That email and password don't match.",
   EMAIL_NOT_VERIFIED:
-    "Please verify your email first. We've sent you a new link.",
+    "Please verify your email first. We've emailed you a new code.",
+  // Sign-up email codes.
+  INVALID_OTP: "That code isn't right. Check the latest email and try again.",
+  OTP_EXPIRED: "This code has expired. Send a new one.",
+  TOO_MANY_ATTEMPTS: "Too many wrong codes. Send a new one.",
+  EMAIL_ALREADY_VERIFIED: "This email is already verified. Sign in instead.",
   USER_ALREADY_EXISTS:
     "An account with this email already exists. Sign in instead.",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:

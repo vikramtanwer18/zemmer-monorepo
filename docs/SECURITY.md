@@ -33,6 +33,14 @@ prove them.
 - The logger redacts passwords, tokens, OTPs, secrets, cookies and card/health fields. Audit entries are
   redacted the same way before storage.
 - Invitation tokens, trusted-device tokens and OTPs are stored only as hashes.
+- Platform Razorpay (SaaS billing, D-10 amendment): `PLATFORM_RAZORPAY_KEY_SECRET` and
+  `PLATFORM_RAZORPAY_WEBHOOK_SECRET` are server secrets in the admin app's and worker's environment only (never
+  the gym app, never logged, never sent to a browser; the console shows only the key id and the last 4 characters).
+  Webhooks are refused when no webhook secret is set. Live keys need the `rzp_live_` prefix (mode is derived from it).
+- Email (Resend): the API key is a server-side secret (`RESEND_API_KEY`), sent only in the `Authorization` header and
+  never logged or put into errors. Notification emails carry an idempotency key (no duplicate sends on retries).
+  Mail to reserved test domains is never sent (e2e fixtures and demo data can't bounce or reach anyone); the local
+  capture folder `.dev-mail/` (dev and e2e only; the file provider is refused in production) is git-ignored.
 - Uploads (logos) go straight to a private bucket through a presigned POST that pins key, type and size;
   the server re-checks the object before saving it. Reads use short-lived presigned URLs.
 

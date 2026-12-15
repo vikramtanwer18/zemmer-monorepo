@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from "@gym/db";
 import {
   parseRazorpayWebhook,
+  ProviderError,
   verifyWebhookSignature,
   type ProviderSubscription,
   type SubscriptionProvider,
@@ -57,6 +58,27 @@ export type BillingDeps = {
   now?: () => Date;
   /** Allow the fake provider (development and tests only). */
   allowFake?: boolean;
+  /**
+   * The operator's Razorpay account from the environment (PLATFORM_RAZORPAY_*). When set it wins
+   * over the account saved in Admin → Billing setup (D-06 amendment, 2026-11-28).
+   */
+  envAccount?: {
+    keyId: string;
+    keySecret: string;
+    /** Null in development until a public webhook URL exists (webhooks are refused). */
+    webhookSecret: string | null;
+    mode: "TEST" | "LIVE";
+  } | null;
+};
+
+/** The account in use, decrypted. Only inside the platform billing service; never returned. */
+type ActiveAccount = {
+  source: "env" | "console";
+  provider: "RAZORPAY" | "FAKE";
+  mode: string;
+  keyId: string;
+  keySecret: string;
+  webhookSecret: string | null;
 };
 
 type Tx = Prisma.TransactionClient;
@@ -83,11 +105,34 @@ async function tenantAudit(
 
 // --- the operator's payment account ---------------------------------------------------------
 
-async function account(deps: BillingDeps) {
+/** The account in use, or null: PLATFORM_RAZORPAY_* from the environment first, then the console. */
+async function findAccount(deps: BillingDeps): Promise<ActiveAccount | null> {
+  if (deps.envAccount)
+    return {
+      source: "env",
+      provider: "RAZORPAY",
+      mode: deps.envAccount.mode,
+      keyId: deps.envAccount.keyId,
+      keySecret: deps.envAccount.keySecret,
+      webhookSecret: deps.envAccount.webhookSecret,
+    };
   const row = await deps.db.platformPaymentAccount.findFirst({
     where: { active: true },
   });
-  if (!row)
+  if (!row) return null;
+  return {
+    source: "console",
+    provider: row.provider === "FAKE" ? "FAKE" : "RAZORPAY",
+    mode: row.mode,
+    keyId: row.keyId,
+    keySecret: deps.secrets.decrypt(row.keySecretEnc).toString("utf8"),
+    webhookSecret: deps.secrets.decrypt(row.webhookSecretEnc).toString("utf8"),
+  };
+}
+
+async function account(deps: BillingDeps): Promise<ActiveAccount> {
+  const found = await findAccount(deps);
+  if (!found)
     throw new AppError(
       "CONFLICT",
       "The platform's payment account isn't set up yet. Contact support.",
@@ -95,17 +140,14 @@ async function account(deps: BillingDeps) {
         details: { code: "NOT_CONNECTED" },
       },
     );
-  return row;
+  return found;
 }
 
-function providerOf(
-  deps: BillingDeps,
-  row: { provider: string; keyId: string; keySecretEnc: string },
-) {
+function providerOf(deps: BillingDeps, acct: ActiveAccount) {
   return deps.subscriptions({
-    provider: row.provider === "FAKE" ? "FAKE" : "RAZORPAY",
-    keyId: row.keyId,
-    keySecret: deps.secrets.decrypt(row.keySecretEnc).toString("utf8"),
+    provider: acct.provider,
+    keyId: acct.keyId,
+    keySecret: acct.keySecret,
   });
 }
 
@@ -114,27 +156,51 @@ export async function getPlatformPaymentAccount(
   ctx: PlatformContext,
 ) {
   requirePlatformPermission(ctx, "platform.billing.view");
+  if (deps.envAccount)
+    return {
+      source: "env" as const,
+      provider: "RAZORPAY",
+      mode: deps.envAccount.mode,
+      keyId: deps.envAccount.keyId,
+      secretLast4: deps.envAccount.keySecret.slice(-4),
+      lastVerifiedAt: null,
+      webhookConfigured: !!deps.envAccount.webhookSecret,
+    };
   const row = await deps.db.platformPaymentAccount.findFirst({
     where: { active: true },
   });
   return row
     ? {
+        source: "console" as const,
         provider: row.provider,
         mode: row.mode,
         keyId: row.keyId,
         secretLast4: row.secretLast4,
         lastVerifiedAt: row.lastVerifiedAt,
+        webhookConfigured: true,
       }
     : null;
 }
 
-const accountSchema = z.object({
-  provider: z.enum(["RAZORPAY", "FAKE"]).default("RAZORPAY"),
-  mode: z.enum(["TEST", "LIVE"]),
-  keyId: z.string().trim().min(8).max(64),
-  keySecret: z.string().trim().min(8).max(128),
-  webhookSecret: z.string().trim().min(8).max(128),
-});
+const accountSchema = z
+  .object({
+    provider: z.enum(["RAZORPAY", "FAKE"]).default("RAZORPAY"),
+    mode: z.enum(["TEST", "LIVE"]),
+    keyId: z.string().trim().min(8).max(64),
+    keySecret: z.string().trim().min(8).max(128),
+    webhookSecret: z.string().trim().min(8).max(128),
+  })
+  // Test keys in live mode (or the reverse) would bill nobody, or the wrong account.
+  .refine(
+    (v) =>
+      v.provider !== "RAZORPAY" ||
+      v.keyId.startsWith(v.mode === "LIVE" ? "rzp_live_" : "rzp_test_"),
+    {
+      path: ["keyId"],
+      message:
+        "The key id doesn't match the mode (rzp_test_… for Test, rzp_live_… for Live).",
+    },
+  );
 
 export async function setPlatformPaymentAccount(
   deps: BillingDeps,
@@ -142,6 +208,11 @@ export async function setPlatformPaymentAccount(
   raw: unknown,
 ) {
   requirePlatformPermission(ctx, "platform.billing.manage");
+  if (deps.envAccount)
+    throw new AppError(
+      "CONFLICT",
+      "The Razorpay account is set in the server's environment (PLATFORM_RAZORPAY_*). Change it there.",
+    );
   const input = parseInput(accountSchema, raw);
   if (input.provider === "FAKE" && !deps.allowFake)
     throw new AppError(
@@ -207,15 +278,25 @@ export async function listPrices(db: Pick<PrismaClient, "saasPlanPrice">) {
     },
     orderBy: [{ amountMinor: "asc" }],
   });
-  return rows.map((p) => ({
-    id: p.id,
-    cycle: p.cycle,
-    amountMinor: Number(p.amountMinor),
-    monthlyMinor: monthlyEquivalent(Number(p.amountMinor), p.cycle),
-    currency: p.currency,
-    providerPlanId: p.providerPlanId,
-    plan: p.plan,
-  }));
+  // Only the newest ACTIVE version of each plan is on sale (older versions keep their subscribers).
+  const latest = new Map<string, number>();
+  for (const r of rows)
+    latest.set(
+      r.plan.code,
+      Math.max(latest.get(r.plan.code) ?? 0, r.plan.version),
+    );
+  return rows
+    .filter((r) => r.plan.version === latest.get(r.plan.code))
+    .map((p) => ({
+      id: p.id,
+      cycle: p.cycle,
+      amountMinor: Number(p.amountMinor),
+      monthlyMinor: monthlyEquivalent(Number(p.amountMinor), p.cycle),
+      currency: p.currency,
+      providerPlanId: p.providerPlanId,
+      providerAccountKey: p.providerAccountKey,
+      plan: p.plan,
+    }));
 }
 
 const priceSchema = z.object({
@@ -241,6 +322,7 @@ export async function updatePrice(
       data: {
         amountMinor: BigInt(Math.round(amount * 100)),
         providerPlanId: null,
+        providerAccountKey: null,
       },
     });
     await recordPlatformAudit(tx, ctx, {
@@ -253,26 +335,112 @@ export async function updatePrice(
   });
 }
 
-/** Creates the provider plan for a price if it has none (lazily, at first checkout too). */
-export async function ensureProviderPlan(deps: BillingDeps, priceId: string) {
+/**
+ * The provider plan for a price, created if missing (at first checkout, or from Admin → Billing
+ * setup → "Create plans in Razorpay"). A plan made by another account or mode (the fake provider,
+ * test keys) is never reused.
+ */
+export async function ensureProviderPlan(
+  deps: BillingDeps,
+  priceId: string,
+  acct?: ActiveAccount,
+) {
   const price = await deps.db.saasPlanPrice.findUniqueOrThrow({
     where: { id: priceId },
     include: { plan: true },
   });
-  if (price.providerPlanId) return price.providerPlanId;
-  const provider = providerOf(deps, await account(deps));
-  const created = await provider.createPlan({
+  const current = acct ?? (await account(deps));
+  if (price.providerPlanId && price.providerAccountKey === current.keyId)
+    return price.providerPlanId;
+  const created = await providerOf(deps, current).createPlan({
     period: price.cycle === "YEARLY" ? "yearly" : "monthly",
     interval: price.cycle === "HALF_YEARLY" ? 6 : 1,
-    name: `${price.plan.name} (${CYCLE_LABEL[price.cycle]})`,
+    name: `Zemmer ${price.plan.name} (${CYCLE_LABEL[price.cycle]})`,
     amountMinor: Number(price.amountMinor),
     currency: price.currency,
   });
-  await deps.db.saasPlanPrice.update({
-    where: { id: price.id },
-    data: { providerPlanId: created.id },
+  // Only the first of two concurrent creations is kept (the other plan simply goes unused).
+  const { count } = await deps.db.saasPlanPrice.updateMany({
+    where: {
+      id: price.id,
+      OR: [
+        { providerPlanId: null },
+        { providerAccountKey: { not: current.keyId } },
+        { providerAccountKey: null },
+      ],
+    },
+    data: { providerPlanId: created.id, providerAccountKey: current.keyId },
   });
+  if (count === 0) {
+    const kept = await deps.db.saasPlanPrice.findUniqueOrThrow({
+      where: { id: price.id },
+    });
+    return kept.providerPlanId ?? created.id;
+  }
   return created.id;
+}
+
+/**
+ * Admin → Billing setup: creates the Razorpay plan for every price on sale that has none for the
+ * current account (so the plans exist before the first gym pays). Returns what was created.
+ */
+export async function syncProviderPlans(
+  deps: BillingDeps,
+  ctx: PlatformContext,
+) {
+  requirePlatformPermission(ctx, "platform.billing.manage");
+  const acct = await account(deps);
+  const prices = await listPrices(deps.db);
+  const created: { plan: string; cycle: string; providerPlanId: string }[] = [];
+  let existing = 0;
+  for (const p of prices) {
+    const before = await deps.db.saasPlanPrice.findUniqueOrThrow({
+      where: { id: p.id },
+    });
+    const id = await ensureProviderPlan(deps, p.id, acct);
+    if (
+      before.providerPlanId === id &&
+      before.providerAccountKey === acct.keyId
+    )
+      existing++;
+    else
+      created.push({ plan: p.plan.name, cycle: p.cycle, providerPlanId: id });
+  }
+  await deps.db.$transaction(async (tx) => {
+    await recordPlatformAudit(tx, ctx, {
+      action: "platform.provider_plans_synced",
+      entityType: "SaasPlanPrice",
+      after: { mode: acct.mode, created: created.length, existing },
+    });
+  });
+  return { created, existing, mode: acct.mode };
+}
+
+/**
+ * Right after a plan is published: its Razorpay plans (one per billing cycle) on the current account.
+ * Best effort: with no account set up, or Razorpay unreachable, they are made at the first checkout
+ * (or with "Create plans in Razorpay"). Returns how many exist now, or why not.
+ */
+export async function createProviderPlansForPlan(
+  deps: BillingDeps,
+  planId: string,
+): Promise<{ ok: true; count: number } | { ok: false; reason: string }> {
+  const acct = await findAccount(deps);
+  if (!acct) return { ok: false, reason: "no payment account set up" };
+  if (acct.provider !== "RAZORPAY")
+    return { ok: false, reason: "test provider (no Razorpay)" };
+  const prices = await deps.db.saasPlanPrice.findMany({
+    where: { planId, active: true },
+  });
+  try {
+    for (const p of prices) await ensureProviderPlan(deps, p.id, acct);
+    return { ok: true, count: prices.length };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : "Razorpay unreachable",
+    };
+  }
 }
 
 // --- checkout, plan change, cancel ----------------------------------------------------------
@@ -299,12 +467,21 @@ export async function startCheckout(
     where: { tenantId: input.tenantId },
     include: { price: true },
   });
-  const providerPlanId = await ensureProviderPlan(deps, price.id);
-  const provider = providerOf(deps, await account(deps));
+  const acct = await account(deps);
+  const providerPlanId = await ensureProviderPlan(deps, price.id, acct);
+  const provider = providerOf(deps, acct);
+  const now = nowOf(deps);
+  // A subscription from another account or mode (fake, test keys after going live) is not "live":
+  // the gym checks out again on the current account.
   const live =
     sub.providerSubscriptionId &&
+    sub.providerAccountKey === acct.keyId &&
     ["ACTIVE", "PAST_DUE", "GRACE"].includes(sub.status) &&
     sub.providerStatus !== "cancelled";
+  // A new subscription is charged straight away, also during the free trial: the first payment
+  // starts the paid plan and ends the rest of the trial (product owner, 2026-12-01: no small
+  // Razorpay authorisation payment). Only a plan change Razorpay refuses (below) starts later.
+  let startAt: Date | null = null;
   if (live && sub.providerSubscriptionId) {
     const currentMonthly = sub.price
       ? monthlyEquivalent(Number(sub.price.amountMinor), sub.price.cycle)
@@ -314,60 +491,86 @@ export async function startCheckout(
       price.cycle,
     );
     const when = nextMonthly >= currentMonthly ? "now" : "cycle_end";
-    await provider.changePlan(sub.providerSubscriptionId, providerPlanId, when);
-    await deps.db.$transaction(async (tx) => {
-      await tx.tenantSubscription.update({
-        where: { id: sub.id },
-        data:
-          when === "now"
-            ? {
-                planId: price.planId,
-                priceId: price.id,
-                pendingPlanId: null,
-                pendingPriceId: null,
-              }
-            : { pendingPlanId: price.planId, pendingPriceId: price.id },
-      });
-      await recordPlatformAudit(tx, null, {
-        action:
+    let changed = true;
+    try {
+      await provider.changePlan(
+        sub.providerSubscriptionId,
+        providerPlanId,
+        when,
+      );
+    } catch (err) {
+      // Razorpay can't change UPI or eMandate subscriptions (cards only). Then: the current one ends
+      // at the end of this period and a new one, on the new plan, starts right after it.
+      if (!(err instanceof ProviderError) || err.status !== 400) throw err;
+      changed = false;
+    }
+    if (!changed) {
+      await provider.cancelSubscription(sub.providerSubscriptionId, true);
+      startAt =
+        sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() > now.getTime()
+          ? sub.currentPeriodEnd
+          : null;
+    }
+    if (changed)
+      await deps.db.$transaction(async (tx) => {
+        await tx.tenantSubscription.update({
+          where: { id: sub.id },
+          data:
+            when === "now"
+              ? {
+                  planId: price.planId,
+                  priceId: price.id,
+                  pendingPlanId: null,
+                  pendingPriceId: null,
+                }
+              : { pendingPlanId: price.planId, pendingPriceId: price.id },
+        });
+        await recordPlatformAudit(tx, null, {
+          action:
+            when === "now"
+              ? "subscription.upgraded"
+              : "subscription.downgrade_booked",
+          entityType: "TenantSubscription",
+          entityId: sub.id,
+          tenantId: input.tenantId,
+          after: { plan: price.plan.code, cycle: price.cycle },
+          meta: { requestedByUserId: input.requestedByUserId },
+        });
+        await tenantAudit(
+          tx,
+          input.tenantId,
+          null,
           when === "now"
             ? "subscription.upgraded"
             : "subscription.downgrade_booked",
-        entityType: "TenantSubscription",
-        entityId: sub.id,
-        tenantId: input.tenantId,
-        after: { plan: price.plan.code, cycle: price.cycle },
-        meta: { requestedByUserId: input.requestedByUserId },
+          {
+            plan: price.plan.code,
+            cycle: price.cycle,
+            requestedByUserId: input.requestedByUserId,
+          },
+        );
       });
-      await tenantAudit(
-        tx,
-        input.tenantId,
-        null,
-        when === "now"
-          ? "subscription.upgraded"
-          : "subscription.downgrade_booked",
-        {
-          plan: price.plan.code,
-          cycle: price.cycle,
-          requestedByUserId: input.requestedByUserId,
-        },
-      );
-    });
-    if (when === "now")
-      await deps.entitlements.invalidate(input.tenantId).catch(() => undefined);
-    return { kind: "changed", when };
+    if (changed) {
+      if (when === "now")
+        await deps.entitlements
+          .invalidate(input.tenantId)
+          .catch(() => undefined);
+      return { kind: "changed", when };
+    }
   }
   const created = await provider.createSubscription({
     planId: providerPlanId,
     totalCount: TOTAL_COUNT[price.cycle],
     notes: { tenantId: input.tenantId, priceId: price.id },
     customerNotify: true,
+    startAt,
   });
   await deps.db.$transaction(async (tx) => {
     await tx.tenantSubscription.update({
       where: { id: sub.id },
       data: {
         providerSubscriptionId: created.id,
+        providerAccountKey: acct.keyId,
         providerStatus: created.status,
         pendingPlanId: price.planId,
         pendingPriceId: price.id,
@@ -402,9 +605,14 @@ export async function cancelAtPeriodEnd(
   const sub = await deps.db.tenantSubscription.findUniqueOrThrow({
     where: { tenantId: input.tenantId },
   });
-  if (!sub.providerSubscriptionId || sub.status === "CANCELLED")
+  const acct = await account(deps);
+  if (
+    !sub.providerSubscriptionId ||
+    sub.status === "CANCELLED" ||
+    sub.providerAccountKey !== acct.keyId
+  )
     throw new AppError("CONFLICT", "There's no paid subscription to cancel.");
-  await providerOf(deps, await account(deps)).cancelSubscription(
+  await providerOf(deps, acct).cancelSubscription(
     sub.providerSubscriptionId,
     true,
   );
@@ -447,12 +655,13 @@ export async function receivePlatformWebhook(
     eventIdHeader: string | null;
   },
 ): Promise<PlatformWebhookReceipt> {
-  const row = await deps.db.platformPaymentAccount.findFirst({
-    where: { active: true },
-  });
-  if (!row) return { status: 400, reason: "no platform account" };
-  const secret = deps.secrets.decrypt(row.webhookSecretEnc).toString("utf8");
-  if (!verifyWebhookSignature(input.rawBody, input.signature, secret))
+  const acct = await findAccount(deps);
+  if (!acct) return { status: 400, reason: "no platform account" };
+  if (!acct.webhookSecret)
+    return { status: 400, reason: "webhook secret not configured" };
+  if (
+    !verifyWebhookSignature(input.rawBody, input.signature, acct.webhookSecret)
+  )
     return { status: 400, reason: "invalid signature" };
   let parsed: { event?: string };
   let eventId: string;
@@ -668,9 +877,17 @@ export async function applySubscriptionState(
         })
       : null);
   if (!sub) return "unknown";
-  const price = await deps.db.saasPlanPrice.findFirst({
-    where: { providerPlanId: remote.planId },
-  });
+  // By the Razorpay plan id, else by the price id we put in the subscription's notes (a price whose
+  // amount was edited since has a new provider plan id).
+  const price =
+    (await deps.db.saasPlanPrice.findFirst({
+      where: { providerPlanId: remote.planId },
+    })) ??
+    (remote.notes.priceId && /^[0-9a-f-]{36}$/i.test(remote.notes.priceId)
+      ? await deps.db.saasPlanPrice.findUnique({
+          where: { id: remote.notes.priceId },
+        })
+      : null);
   let changed: { from: SaasStatus; to: SaasStatus } | null = null;
   await deps.db.$transaction(async (tx) => {
     const graceEndsAt =
@@ -747,6 +964,62 @@ export async function applySubscriptionState(
   if (c)
     await sendDunning(deps, sub.tenantId, c.from, c.to, sub.currentPeriodEnd);
   return "updated";
+}
+
+/**
+ * Asks Razorpay for the current state of subscriptions that may have moved without a webhook
+ * reaching us (local development has no public URL; an event can be missed or late) and applies
+ * the same rules as the webhooks. Hourly from the worker, and for one gym when its owner opens
+ * Plan & usage. Charges (SaaS bills) are still recorded from the `subscription.charged` webhook.
+ */
+export async function reconcileSubscriptions(
+  deps: BillingDeps,
+  options: { tenantId?: string; limit?: number } = {},
+) {
+  const acct = await findAccount(deps);
+  if (!acct) return { checked: 0, updated: 0 };
+  const subs = await deps.db.tenantSubscription.findMany({
+    where: {
+      providerSubscriptionId: { not: null },
+      providerAccountKey: acct.keyId,
+      OR: [
+        { status: { not: "CANCELLED" } },
+        { providerStatus: { in: ["created", "authenticated"] } },
+      ],
+      ...(options.tenantId ? { tenantId: options.tenantId } : {}),
+    },
+    orderBy: { updatedAt: "asc" },
+    take: options.limit ?? 200,
+  });
+  const provider = providerOf(deps, acct);
+  let updated = 0;
+  for (const s of subs) {
+    try {
+      const remote = await provider.fetchSubscription(
+        s.providerSubscriptionId!,
+      );
+      if (
+        remote.status === s.providerStatus &&
+        (remote.currentEnd?.getTime() ?? null) ===
+          (s.currentPeriodEnd?.getTime() ?? null) &&
+        !s.pendingPriceId
+      )
+        continue;
+      if ((await applySubscriptionState(deps, remote, null)) === "updated")
+        updated++;
+    } catch {
+      /* Razorpay unreachable or the id unknown: the next run tries again */
+    }
+  }
+  return { checked: subs.length, updated };
+}
+
+/** One gym (its owner opened Plan & usage, e.g. back from Razorpay's payment page). */
+export async function refreshTenantSubscription(
+  deps: BillingDeps,
+  tenantId: string,
+) {
+  return reconcileSubscriptions(deps, { tenantId, limit: 1 });
 }
 
 // --- dunning and the clock ------------------------------------------------------------------
@@ -848,6 +1121,11 @@ export async function runBillingLifecycle(deps: BillingDeps) {
       /* recorded as FAILED with the error; shown on System health */
     }
   }
+  // Missed webhooks: ask Razorpay directly.
+  const reconciled = await reconcileSubscriptions(deps).catch(() => ({
+    checked: 0,
+    updated: 0,
+  }));
   const graceOver = await deps.db.tenantSubscription.findMany({
     where: { status: "GRACE", graceEndsAt: { lte: now } },
   });
@@ -928,7 +1206,13 @@ export async function runBillingLifecycle(deps: BillingDeps) {
     );
     if (sent) reminders++;
   }
-  return { suspended, cancelled, reminders, replayed };
+  return {
+    suspended,
+    cancelled,
+    reminders,
+    replayed,
+    reconciled: reconciled.updated,
+  };
 }
 
 // --- admin: overview, trial extension, comp -------------------------------------------------

@@ -119,6 +119,7 @@ export type InternalTransport = {
 export const INTERNAL_PATHS = {
   checkout: "/api/internal/billing/checkout",
   cancel: "/api/internal/billing/cancel",
+  refresh: "/api/internal/billing/refresh",
 } as const;
 
 async function callAdmin<T>(
@@ -208,3 +209,26 @@ export const internalCancelSchema = z.object({
   tenantId: z.uuid(),
   userId: z.string().min(1),
 });
+export const internalRefreshSchema = internalCancelSchema;
+
+/**
+ * Plan & usage opened (e.g. back from Razorpay's payment page): the admin app asks Razorpay for this
+ * gym's subscription now, instead of waiting for the webhook or the hourly check. Best effort:
+ * never fails the page.
+ */
+export async function refreshMySubscription(
+  deps: CoreDeps,
+  ctx: AuthContext,
+  transport: InternalTransport,
+): Promise<boolean> {
+  try {
+    await guard(deps, ctx, { permission: "subscription.view" });
+    await callAdmin<{ ok: true }>(transport, INTERNAL_PATHS.refresh, {
+      tenantId: ctx.tenantId,
+      userId: ctx.userId,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

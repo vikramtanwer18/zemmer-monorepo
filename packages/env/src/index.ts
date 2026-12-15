@@ -46,13 +46,25 @@ export const storageSchema = z.object({
   S3_FORCE_PATH_STYLE: z.stringbool().default(false),
 });
 
-/** smtp = Mailpit locally; ses = AWS SES in production; memory = tests (nothing is sent). */
+/**
+ * resend = Resend (default; dev and production); file = automated tests (messages written to
+ * <repo>/.dev-mail, nothing sent); memory = unit tests; smtp / ses = optional alternatives.
+ */
 export const emailSchema = z.object({
-  EMAIL_PROVIDER: z.enum(["smtp", "ses", "memory"]).default("smtp"),
+  EMAIL_PROVIDER: z
+    .enum(["resend", "file", "smtp", "ses", "memory"])
+    .default("resend"),
+  /** file provider only: where messages are written (default <repo>/.dev-mail). */
+  EMAIL_FILE_DIR: z.string().min(1).optional(),
   SMTP_HOST: z.string().min(1).optional(),
   SMTP_PORT: z.coerce.number().int().positive().optional(),
   SES_REGION: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(3),
+  /** Resend: API key (secret) and the sender on a domain verified in Resend (falls back to EMAIL_FROM). */
+  RESEND_API_KEY: z.string().min(1).optional(),
+  RESEND_FROM_EMAIL: z.string().min(3).optional(),
+  /** Reply-To for transactional mail (the sender is a no-reply address). */
+  PLATFORM_SUPPORT_EMAIL: z.email().optional(),
 });
 
 function checkEmailProvider(
@@ -61,9 +73,28 @@ function checkEmailProvider(
     SMTP_HOST?: string;
     SMTP_PORT?: number;
     SES_REGION?: string;
+    RESEND_API_KEY?: string;
+    RESEND_FROM_EMAIL?: string;
+    EMAIL_FROM?: string;
   },
   ctx: z.RefinementCtx,
 ) {
+  if (env.EMAIL_PROVIDER === "resend") {
+    if (!env.RESEND_API_KEY?.startsWith("re_"))
+      ctx.addIssue({
+        code: "custom",
+        path: ["RESEND_API_KEY"],
+        message: "required when EMAIL_PROVIDER=resend (starts with re_)",
+      });
+    const from = env.RESEND_FROM_EMAIL || env.EMAIL_FROM || "";
+    if (/@[^>\s]*\.(local|test|invalid|example)>?$/i.test(from.trim()))
+      ctx.addIssue({
+        code: "custom",
+        path: ["RESEND_FROM_EMAIL"],
+        message:
+          "Resend needs a sender on a domain verified in Resend (set RESEND_FROM_EMAIL)",
+      });
+  }
   if (env.EMAIL_PROVIDER === "smtp" && (!env.SMTP_HOST || !env.SMTP_PORT)) {
     ctx.addIssue({
       code: "custom",
@@ -90,7 +121,7 @@ const secret = (name: string) =>
 
 /** Shown in emails and page titles. */
 export const brandSchema = z.object({
-  APP_NAME: z.string().min(1).default("Gym SaaS"),
+  APP_NAME: z.string().min(1).default("Zemmer"),
 });
 
 /** Tenant realm (apps/web). Google sign-in is offered only when both Google values are set. */
@@ -143,6 +174,100 @@ export const aiSchema = z.object({
   AI_FAKE_ENABLED: z.stringbool().default(false),
 });
 
+/**
+ * Marketing website(s) allowed to read the public price list (GET /api/public/v1/plans) from a
+ * browser: comma-separated origins, e.g. "http://localhost:3000,https://zemmer.in". Empty = no CORS
+ * (server-side fetches still work).
+ */
+export const publicSiteSchema = z.object({
+  PUBLIC_SITE_ORIGINS: z
+    .string()
+    .default("")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((o) => o.trim().replace(/\/$/, ""))
+        .filter(Boolean),
+    )
+    .pipe(
+      z.array(
+        z
+          .url()
+          .refine(
+            (u) => /^https?:\/\/[^/]+$/.test(u),
+            "an origin: scheme + host (+ port), no path",
+          ),
+      ),
+    ),
+});
+
+/**
+ * SaaS billing: the operator's own Razorpay account (gyms pay Zemmer). Key id + key secret together,
+ * or neither (then the account entered in Admin → Billing setup is used). The webhook secret is
+ * required in a real deployment; in development it may stay empty until a public webhook URL exists
+ * (webhooks are then refused and the state comes from asking Razorpay). Mode comes from the key id:
+ * rzp_test_… = test, rzp_live_… = live. Server secrets: never commit them (D-06 amendment).
+ */
+export const platformRazorpaySchema = z.object({
+  PLATFORM_RAZORPAY_KEY_ID: z
+    .string()
+    .trim()
+    .regex(
+      /^rzp_(test|live)_[A-Za-z0-9]+$/,
+      "must start with rzp_test_ or rzp_live_",
+    )
+    .optional(),
+  PLATFORM_RAZORPAY_KEY_SECRET: z.string().trim().min(8).optional(),
+  PLATFORM_RAZORPAY_WEBHOOK_SECRET: z.string().trim().min(8).optional(),
+});
+
+function checkPlatformRazorpay(
+  env: Record<string, unknown>,
+  ctx: z.RefinementCtx,
+) {
+  const has = (k: string) => typeof env[k] === "string" && env[k] !== "";
+  const id = has("PLATFORM_RAZORPAY_KEY_ID");
+  const secret = has("PLATFORM_RAZORPAY_KEY_SECRET");
+  if (id !== secret)
+    ctx.addIssue({
+      code: "custom",
+      path: [id ? "PLATFORM_RAZORPAY_KEY_SECRET" : "PLATFORM_RAZORPAY_KEY_ID"],
+      message:
+        "set PLATFORM_RAZORPAY_KEY_ID and PLATFORM_RAZORPAY_KEY_SECRET together",
+    });
+  const deployed = env.NODE_ENV === "production" && !isLocalUrl(env.APP_URL);
+  if (id && deployed && !has("PLATFORM_RAZORPAY_WEBHOOK_SECRET"))
+    ctx.addIssue({
+      code: "custom",
+      path: ["PLATFORM_RAZORPAY_WEBHOOK_SECRET"],
+      message:
+        "required in production: payments and renewals are recorded from Razorpay's webhooks",
+    });
+}
+
+/** The platform Razorpay account from the environment, or null when not configured there. */
+export function platformRazorpayFromEnv(env: {
+  PLATFORM_RAZORPAY_KEY_ID?: string;
+  PLATFORM_RAZORPAY_KEY_SECRET?: string;
+  PLATFORM_RAZORPAY_WEBHOOK_SECRET?: string;
+}): {
+  keyId: string;
+  keySecret: string;
+  /** Null until set (development only): webhooks are then refused. */
+  webhookSecret: string | null;
+  mode: "TEST" | "LIVE";
+} | null {
+  const keyId = env.PLATFORM_RAZORPAY_KEY_ID;
+  const keySecret = env.PLATFORM_RAZORPAY_KEY_SECRET;
+  if (!keyId || !keySecret) return null;
+  return {
+    keyId,
+    keySecret,
+    webhookSecret: env.PLATFORM_RAZORPAY_WEBHOOK_SECRET || null,
+    mode: keyId.startsWith("rzp_live_") ? "LIVE" : "TEST",
+  };
+}
+
 /** Signs gym-app → admin-app requests (SaaS checkout); the same value in both apps. */
 export const internalSchema = z.object({
   PLATFORM_INTERNAL_SECRET: secret("PLATFORM_INTERNAL_SECRET"),
@@ -176,6 +301,13 @@ function checkSecrets(env: Record<string, unknown>, ctx: z.RefinementCtx) {
       code: "custom",
       path: ["WHATSAPP_FAKE_ENABLED"],
       message: "the fake WhatsApp provider must not be enabled in production",
+    });
+  if (env.EMAIL_PROVIDER === "file" || env.EMAIL_PROVIDER === "memory")
+    ctx.addIssue({
+      code: "custom",
+      path: ["EMAIL_PROVIDER"],
+      message:
+        "the file/memory email providers are for tests and must not be used in production",
     });
   if (env.AI_FAKE_ENABLED === true)
     ctx.addIssue({
@@ -223,6 +355,7 @@ function checkSecrets(env: Record<string, unknown>, ctx: z.RefinementCtx) {
 const refine = (env: Record<string, unknown>, ctx: z.RefinementCtx) => {
   checkEmailProvider(env as Parameters<typeof checkEmailProvider>[0], ctx);
   checkSecrets(env, ctx);
+  checkPlatformRazorpay(env, ctx);
 };
 
 export const webEnvSchema = sharedSchema
@@ -238,6 +371,7 @@ export const webEnvSchema = sharedSchema
   .extend(internalSchema.shape)
   .extend(whatsappSchema.shape)
   .extend(aiSchema.shape)
+  .extend(publicSiteSchema.shape)
   .superRefine(refine);
 
 export const adminEnvSchema = sharedSchema
@@ -249,6 +383,7 @@ export const adminEnvSchema = sharedSchema
   .extend(platformAuthSchema.shape)
   .extend(encryptionSchema.shape)
   .extend(paymentsSchema.shape)
+  .extend(platformRazorpaySchema.shape)
   .extend(internalSchema.shape)
   .extend(whatsappSchema.shape)
   .extend(aiSchema.shape)
@@ -264,6 +399,7 @@ export const workerEnvSchema = sharedSchema
   .extend(emailSchema.shape)
   .extend(encryptionSchema.shape)
   .extend(paymentsSchema.shape)
+  .extend(platformRazorpaySchema.shape)
   .extend(whatsappSchema.shape)
   .extend({
     WORKER_HEALTH_PORT: z.coerce.number().int().positive().default(4100),
@@ -305,4 +441,32 @@ export function loadEnv<S extends z.ZodType>(
     );
   }
   return result.data;
+}
+
+/**
+ * A cache key for "the environment changed" (`next dev` reloads `.env` into process.env when the
+ * file is saved). Kept in memory only, never logged. Next's own per-process keys are ignored.
+ */
+export function envFingerprint(
+  source: Record<string, string | undefined> = process.env,
+): string {
+  return Object.keys(source)
+    .filter((k) => !/^(__NEXT|NEXT_|npm_|TURBO_)/.test(k))
+    .sort()
+    .map((k) => `${k}=${source[k] ?? ""}`)
+    .join("\n");
+}
+
+/**
+ * `load()` once in production; in development again whenever the environment changes, so a saved
+ * `.env` takes effect without restarting the dev server.
+ */
+export function cachedEnv<T>(load: () => T): () => T {
+  let cached: { key: string; value: T } | undefined;
+  return () => {
+    const key =
+      process.env.NODE_ENV === "production" ? "production" : envFingerprint();
+    if (!cached || cached.key !== key) cached = { key, value: load() };
+    return cached.value;
+  };
 }

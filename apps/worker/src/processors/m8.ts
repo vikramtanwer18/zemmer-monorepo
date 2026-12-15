@@ -26,8 +26,8 @@ export async function metricsRollup(
       now,
     );
     // Request logs hold no question/answer text, but are still kept only as long as the operator set.
-    const provider = await tx.aiProvider.findUnique({
-      where: { id: "default" },
+    const provider = await tx.aiProvider.findFirst({
+      where: { active: true },
       select: { logRetentionDays: true },
     });
     const cutoff = new Date(

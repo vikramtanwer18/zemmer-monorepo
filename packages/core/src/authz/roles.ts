@@ -4,13 +4,14 @@ export const TENANT_ROLES = {
     label: "Gym Owner",
     description: "Full control, including the SaaS subscription.",
     staff: true,
-    mfa: "required",
+    // D-03 amendment (2026-11-23): no longer always required; the gym's security setting decides.
+    mfa: "tenant-setting",
   },
   GYM_ADMIN: {
     label: "Gym Administrator",
     description: "Runs the gym day to day across all branches.",
     staff: true,
-    mfa: "required",
+    mfa: "tenant-setting",
   },
   BRANCH_MANAGER: {
     label: "Branch Manager",
@@ -54,9 +55,12 @@ export const TENANT_ROLES = {
     label: string;
     description: string;
     staff: boolean;
-    mfa: "required" | "tenant-setting" | "optional";
+    mfa: RoleMfa;
   }
 >;
+
+/** When a role must confirm sign-in with the email code (D-03). */
+export type RoleMfa = "required" | "tenant-setting" | "optional";
 
 export type TenantRoleKey = keyof typeof TENANT_ROLES;
 
@@ -81,20 +85,29 @@ export function hasStaffRole(roles: readonly string[]): boolean {
 }
 
 /**
+ * A role's sign-in code rule, widened on purpose: no role is "required" today (D-03 amendment), but
+ * callers keep handling it in case one becomes it again.
+ */
+export function roleMfa(key: TenantRoleKey): RoleMfa {
+  return TENANT_ROLES[key].mfa;
+}
+
+/**
  * D-03: is the email OTP second factor required for this set of roles in this tenant?
- * Owner/Administrator: always. Other staff: when the tenant requires it. Members: no (opt-in later).
+ * Staff, owners and administrators included: only when the gym turns it on in Security settings
+ * (D-03 amendment, 2026-11-23; "required" is kept for a role that must always use it). Members: no.
  */
 export function mfaRequirement(
   roles: readonly string[],
   require2faForStaff: boolean,
 ): { required: boolean; trustedDeviceAllowed: boolean } {
   const known = roles.filter(isTenantRoleKey);
-  if (known.some((key) => TENANT_ROLES[key].mfa === "required")) {
+  if (known.some((key) => roleMfa(key) === "required")) {
     return { required: true, trustedDeviceAllowed: false };
   }
   if (
     require2faForStaff &&
-    known.some((key) => TENANT_ROLES[key].mfa === "tenant-setting")
+    known.some((key) => roleMfa(key) === "tenant-setting")
   ) {
     return { required: true, trustedDeviceAllowed: true };
   }

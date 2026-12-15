@@ -1,10 +1,11 @@
 import { listMyTenants } from "@gym/core/tenancy";
-import { AuthCard, Badge, Button } from "@gym/ui";
+import { Badge, Button } from "@gym/ui";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { services } from "@/lib/services";
 import { getSessionState } from "@/lib/session";
 import { selectTenantAction, signOutAction } from "../actions";
+import { AuthSplit } from "../_components/auth-split";
 
 export const metadata: Metadata = { title: "Choose a gym" };
 
@@ -21,7 +22,7 @@ export default async function SelectTenantPage() {
   const activeId = state.session.activeTenantId;
 
   return (
-    <AuthCard
+    <AuthSplit
       brand={services().brand}
       title="Choose a gym"
       description={`Signed in as ${state.user.email}`}
@@ -69,6 +70,6 @@ export default async function SelectTenantPage() {
           ))}
         </ul>
       )}
-    </AuthCard>
+    </AuthSplit>
   );
 }

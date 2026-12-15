@@ -63,7 +63,7 @@ export async function sendOtpAction(): Promise<FormActionResult> {
       email: state.user.email,
       ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
     });
-  }, "We've emailed you a 6-digit code. It expires in 10 minutes.");
+  }, "We've sent a new code. It expires in 10 minutes; earlier codes no longer work.");
 }
 
 export async function verifyOtpAction(

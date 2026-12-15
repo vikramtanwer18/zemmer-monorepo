@@ -34,8 +34,9 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "./cn";
+import { ZemmerLogo } from "./zemmer-logo";
 
 /** Icons by name, so server components can pass nav items (functions can't cross to the client). */
 export const NAV_ICONS = {
@@ -122,8 +123,20 @@ export function AppShell({
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  // A long menu scrolls inside the sidebar; keep the current page's link in view (it may sit
+  // below the fold on a laptop screen).
+  const sidebarRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    sidebarRef.current
+      ?.querySelector('[aria-current="page"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [currentPath]);
+
   const navList = (
-    <nav aria-label="Main" className="flex flex-col gap-1 p-3">
+    <nav
+      aria-label="Main"
+      className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain p-3"
+    >
       {nav.map((item) => {
         const Icon = NAV_ICONS[item.icon];
         const active = isActive(currentPath, item.href);
@@ -134,14 +147,14 @@ export function AppShell({
             aria-current={active ? "page" : undefined}
             onClick={() => setOpen(false)}
             className={cn(
-              "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium",
+              "flex shrink-0 items-center gap-3 rounded-md px-3 py-1.5 text-sm font-medium [@media(min-height:56rem)]:py-2",
               active
                 ? "bg-primary text-primary-foreground"
                 : "text-foreground hover:bg-background",
             )}
           >
-            <Icon aria-hidden="true" className="size-4" />
-            {item.label}
+            <Icon aria-hidden="true" className="size-4 shrink-0" />
+            <span className="truncate">{item.label}</span>
           </a>
         );
       })}
@@ -149,8 +162,9 @@ export function AppShell({
   );
 
   const brandBlock = (
-    <div className="flex flex-col px-6 py-4">
-      <span className="text-lg font-semibold text-primary">{brand}</span>
+    <div className="flex shrink-0 flex-col gap-1 px-6 py-4">
+      {/* The platform logo; `brand` is its accessible name (e.g. "Zemmer Platform"). */}
+      <ZemmerLogo title={brand} className="h-7 w-auto self-start" />
       {subtitle && (
         <span className="truncate text-xs text-muted">{subtitle}</span>
       )}
@@ -168,7 +182,10 @@ export function AppShell({
         </a>
       )}
 
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-border bg-surface lg:flex">
+      <aside
+        ref={sidebarRef}
+        className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-border bg-surface lg:flex"
+      >
         {brandBlock}
         {navList}
       </aside>
@@ -187,7 +204,7 @@ export function AppShell({
             onClick={() => setOpen(false)}
           />
           <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col bg-surface shadow-lg">
-            <div className="flex items-center justify-between pr-3">
+            <div className="flex shrink-0 items-center justify-between pr-3">
               {brandBlock}
               <button
                 type="button"

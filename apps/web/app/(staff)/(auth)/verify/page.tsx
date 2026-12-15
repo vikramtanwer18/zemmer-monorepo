@@ -1,16 +1,17 @@
 import {
   ActionForm,
-  AuthCard,
   Button,
   CheckboxField,
   FormField,
   SubmitButton,
 } from "@gym/ui";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { services } from "@/lib/services";
 import { getSessionState } from "@/lib/session";
 import { sendOtpAction, signOutAction, verifyOtpAction } from "../actions";
+import { AuthSplit } from "../_components/auth-split";
 
 export const metadata: Metadata = { title: "Enter your code" };
 
@@ -20,15 +21,34 @@ export default async function VerifyPage() {
     redirect("/sign-in");
   if (state.kind !== "mfa-required") redirect("/");
 
+  // The code goes out as soon as this page opens (no "Email me a code" step); a reload doesn't
+  // send another while the last one still works. "Resend code" below sends a fresh one.
+  let sendProblem: string | null = null;
+  try {
+    const h = await headers();
+    await services().otp.sendIfNone({
+      sessionId: state.session.id,
+      userId: state.user.id,
+      email: state.user.email,
+      ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    });
+  } catch (err) {
+    sendProblem =
+      err instanceof Error
+        ? err.message
+        : "We couldn't send the code. Try Resend code.";
+  }
+
   return (
-    <AuthCard
+    <AuthSplit
       brand={services().brand}
       title="Check it's you"
       description={
         <>
-          {state.access.tenant.displayName} requires a one-time code for your
-          role. We&apos;ll email it to{" "}
-          <strong className="text-foreground">{state.user.email}</strong>.
+          {state.access.tenant.displayName} asks for a one-time code at sign-in.
+          We&apos;ve emailed it to{" "}
+          <strong className="text-foreground">{state.user.email}</strong>. It
+          expires in 10 minutes.
         </>
       }
       footer={
@@ -39,11 +59,11 @@ export default async function VerifyPage() {
         </form>
       }
     >
-      <ActionForm action={sendOtpAction} className="mb-6">
-        <SubmitButton variant="outline" className="w-full">
-          Email me a code
-        </SubmitButton>
-      </ActionForm>
+      {sendProblem && (
+        <p role="alert" className="mb-4 text-sm text-danger">
+          {sendProblem}
+        </p>
+      )}
       <ActionForm action={verifyOtpAction} className="flex flex-col gap-4">
         <FormField
           label="6-digit code"
@@ -63,6 +83,14 @@ export default async function VerifyPage() {
         )}
         <SubmitButton className="w-full">Verify</SubmitButton>
       </ActionForm>
-    </AuthCard>
+      <ActionForm action={sendOtpAction} className="mt-4">
+        <p className="mb-2 text-sm text-muted">
+          Didn&apos;t get it? Check spam, or send a new code.
+        </p>
+        <SubmitButton variant="outline" className="w-full">
+          Resend code
+        </SubmitButton>
+      </ActionForm>
+    </AuthSplit>
   );
 }

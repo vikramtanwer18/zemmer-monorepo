@@ -8,6 +8,7 @@ import { expect, test } from "@playwright/test";
 import {
   createOwnerWithGym,
   createPlatformAdmin,
+  enterSignupCode,
   onServer,
   passOtp,
   signIn,
@@ -16,7 +17,7 @@ import {
 // Full flows run once, on desktop; layout at phone width is covered by the mobile project's smoke tests.
 test.skip(({ isMobile }) => isMobile, "flows run on desktop only");
 
-test("owner signup → verify email → set up gym → OTP → trial dashboard", async ({
+test("owner signup → email code → set up gym → trial dashboard", async ({
   page,
 }) => {
   const email = testEmail("signup");
@@ -27,25 +28,27 @@ test("owner signup → verify email → set up gym → OTP → trial dashboard",
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Check your email" }),
-  ).toBeVisible();
 
-  const verification = await waitForEmail(email, {
-    subject: /Verify your email/,
-  });
-  await page.goto(onServer(firstLink(verification.text)));
+  // A 6-digit code, not a link. A wrong one is refused first.
+  await expect(
+    page.getByRole("heading", { name: "Verify your email" }),
+  ).toBeVisible();
+  await page.getByLabel("6-digit code").fill("000000");
+  await page.getByRole("button", { name: "Verify email" }).click();
+  await expect(page.getByText("That code isn't right.")).toBeVisible();
+  await enterSignupCode(page, email);
 
   await expect(
     page.getByRole("heading", { name: "Set up your gym" }),
   ).toBeVisible();
   await page.getByLabel("Gym name").fill(`Asha Fitness ${Date.now()}`);
+  await page.getByLabel("Business name").fill("Asha Fitness LLP");
   await page.getByLabel("State").selectOption({ label: "Rajasthan" });
+  await page.getByLabel("City").fill("Jaipur");
   await page.getByLabel("Branch name").fill("Vaishali Nagar");
   await page.getByRole("button", { name: "Start my free trial" }).click();
 
-  // Owners always need the email code (D-03), even right after signing up.
-  await passOtp(page, email);
+  // The sign-up code already proved the inbox in this session: no second code (D-03 amendment).
   await expect(
     page.getByRole("heading", { name: "Welcome, Asha Owner" }),
   ).toBeVisible();
@@ -57,13 +60,45 @@ test("owner signup → verify email → set up gym → OTP → trial dashboard",
   await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
 });
 
+test("the sign-in code is off by default; a gym that turns it on asks everyone, owners included", async ({
+  page,
+  browser,
+}) => {
+  const owner = await createOwnerWithGym();
+  // Off by default: email + password goes straight to the dashboard (D-03 amendment).
+  await signIn(page, owner.email, owner.password);
+  await expect(
+    page.getByRole("heading", { name: `Welcome, ${owner.name}` }),
+  ).toBeVisible();
+
+  await page.goto("/settings/security");
+  await page
+    .getByLabel("Require an email code at sign-in for all staff")
+    .check();
+  await page.getByRole("button", { name: "Save security settings" }).click();
+  await expect(
+    page.getByLabel("Require an email code at sign-in for all staff"),
+  ).toBeChecked();
+
+  // A new sign-in (another browser session) now asks for the code.
+  const context = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+  });
+  const again = await context.newPage();
+  await signIn(again, owner.email, owner.password);
+  await passOtp(again, owner.email);
+  await expect(
+    again.getByRole("heading", { name: `Welcome, ${owner.name}` }),
+  ).toBeVisible();
+  await context.close();
+});
+
 test("owner invites a receptionist, who accepts and sees only permitted navigation", async ({
   page,
   browser,
 }) => {
   const owner = await createOwnerWithGym();
   await signIn(page, owner.email, owner.password);
-  await passOtp(page, owner.email);
   await expect(
     page.getByRole("heading", { name: `Welcome, ${owner.name}` }),
   ).toBeVisible();
@@ -94,8 +129,7 @@ test("owner invites a receptionist, who accepts and sees only permitted navigati
   await expect(guest.getByLabel("Email")).toHaveValue(invitee);
   await guest.getByLabel("Password").fill(testPassword());
   await guest.getByRole("button", { name: "Create account" }).click();
-  const verify = await waitForEmail(invitee, { subject: /Verify your email/ });
-  await guest.goto(onServer(firstLink(verify.text)));
+  await enterSignupCode(guest, invitee);
   await guest.getByRole("button", { name: "Accept invitation" }).click();
 
   await expect(

@@ -1,12 +1,48 @@
 /**
- * Helpers for Playwright tests: read emails from Mailpit (dev SMTP) and create fixtures directly
- * in the development database. Never used against real data.
+ * Helpers for Playwright tests: read the emails the app captured (EMAIL_PROVIDER=file writes one JSON
+ * file per message to <repo>/.dev-mail; nothing is sent) and create fixtures directly in the
+ * development database. Never used against real data.
  */
 import { randomBytes } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 
-const MAILPIT = process.env.MAILPIT_URL ?? "http://localhost:8025";
+/** Same folder as the app's file email provider: EMAIL_FILE_DIR, else <repo>/.dev-mail. */
+export function mailDir(): string {
+  if (process.env.EMAIL_FILE_DIR) return process.env.EMAIL_FILE_DIR;
+  let dir = process.cwd();
+  for (;;) {
+    if (existsSync(path.join(dir, "pnpm-workspace.yaml")))
+      return path.join(dir, ".dev-mail");
+    const up = path.dirname(dir);
+    if (up === dir) return path.join(process.cwd(), ".dev-mail");
+    dir = up;
+  }
+}
 
-type MailpitSummary = { ID: string; Created: string; Subject: string };
+type CapturedEmail = {
+  to: string;
+  subject: string;
+  text: string;
+  createdAt: string;
+};
+
+function captured(): CapturedEmail[] {
+  const dir = mailDir();
+  if (!existsSync(dir)) return [];
+  const out: CapturedEmail[] = [];
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".json")) continue;
+    try {
+      out.push(
+        JSON.parse(readFileSync(path.join(dir, name), "utf8")) as CapturedEmail,
+      );
+    } catch {
+      // a file still being written: picked up on the next poll
+    }
+  }
+  return out;
+}
 
 /** Waits for the newest email to `to` (optionally matching the subject) and returns its text. */
 export async function waitForEmail(
@@ -14,29 +50,22 @@ export async function waitForEmail(
   options: { subject?: RegExp; after?: Date; timeoutMs?: number } = {},
 ): Promise<{ subject: string; text: string }> {
   const deadline = Date.now() + (options.timeoutMs ?? 15_000);
-  const query = encodeURIComponent(`to:"${to}"`);
+  const want = to.toLowerCase();
   while (Date.now() < deadline) {
-    const res = await fetch(`${MAILPIT}/api/v1/search?query=${query}&limit=20`);
-    if (res.ok) {
-      const body = (await res.json()) as { messages?: MailpitSummary[] };
-      const match = (body.messages ?? []).find(
+    const match = captured()
+      .filter(
         (m) =>
-          (!options.subject || options.subject.test(m.Subject)) &&
-          (!options.after || new Date(m.Created) >= options.after),
-      );
-      if (match) {
-        const full = (await (
-          await fetch(`${MAILPIT}/api/v1/message/${match.ID}`)
-        ).json()) as {
-          Subject: string;
-          Text: string;
-        };
-        return { subject: full.Subject, text: full.Text };
-      }
-    }
+          m.to.toLowerCase() === want &&
+          (!options.subject || options.subject.test(m.subject)) &&
+          (!options.after || new Date(m.createdAt) >= options.after),
+      )
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+    if (match) return { subject: match.subject, text: match.text };
     await new Promise((r) => setTimeout(r, 300));
   }
-  throw new Error(`No email to ${to} within the timeout`);
+  throw new Error(
+    `No email to ${to} within the timeout (is the server running with EMAIL_PROVIDER=file? folder: ${mailDir()})`,
+  );
 }
 
 export function firstLink(text: string): string {

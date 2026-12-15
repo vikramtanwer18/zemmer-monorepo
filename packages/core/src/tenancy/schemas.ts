@@ -68,6 +68,23 @@ export const onboardingSchema = z.object({
 
 export type OnboardingInput = z.infer<typeof onboardingSchema>;
 
+/**
+ * The self-serve onboarding form: gym name, business name, state, city and first branch. The
+ * rest (timezone, currency, address, GSTIN, …) keeps its default and is edited in Settings.
+ */
+export const ownerOnboardingFormSchema = z.object({
+  gymName: onboardingSchema.shape.gymName,
+  // Optional: the gym name is used when the business isn't registered under another name.
+  legalName: onboardingSchema.shape.legalName,
+  stateCode: stateCodeSchema,
+  branchCity: z
+    .string()
+    .trim()
+    .min(2, "Enter the city.")
+    .max(60, "Use at most 60 characters."),
+  branchName: onboardingSchema.shape.branchName,
+});
+
 export const orgProfileSchema = z.object({
   displayName: z.string().trim().min(2, "Enter the gym's name.").max(80),
   legalName: z

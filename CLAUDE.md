@@ -17,7 +17,7 @@ Read this file at the start of every session. It is short on purpose; details li
 
 ## Commands
 - Install: `pnpm install` (Node 24, pnpm 11). First time: `cp .env.example .env`
-- Local services: `pnpm services:up` (Postgres, Redis, MinIO, Mailpit) · `pnpm services:down`
+- Local services: `pnpm services:up` (Postgres, Redis, MinIO) · `pnpm services:down`
 - Dev: `pnpm dev` (web :3000, admin :3001, worker health :4100)
 - Lint / types / tests: `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm test:int` · `pnpm test:e2e` · `pnpm format:check`
 - Integration tests on private containers: `TESTCONTAINERS=1 pnpm test:int`
@@ -26,7 +26,7 @@ Read this file at the start of every session. It is short on purpose; details li
 - DB: `pnpm db:migrate` (dev) · `pnpm db:deploy` (prod) · `pnpm db:seed` (demo data; set `SEED_DEMO_PASSWORD`)
 - First platform admin: `pnpm platform:create-admin` (reads `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` or prompts)
 - Permission docs: `pnpm docs:permissions` (regenerates `docs/PERMISSIONS.md`; a test fails if it drifts)
-- Emails in dev: Mailpit at http://localhost:8025
+- Emails: Resend (`EMAIL_PROVIDER=resend`, key in `.env`). Mail to test addresses (`*.test`, `example.com`…) is never sent; in dev it lands in `.dev-mail/` — read it with `pnpm dev:mail [address]`. E2E servers use `EMAIL_PROVIDER=file` (captured, nothing sent)
 
 ## Non-negotiable rules
 **Tenancy & auth**

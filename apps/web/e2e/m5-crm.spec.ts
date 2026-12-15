@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { testPassword } from "@gym/testing/e2e";
-import { createCrmGym, passOtp, signIn } from "./fixtures";
+import { createCrmGym, signIn } from "./fixtures";
 
 // M5: website form → lead (source + UTM) → task → trial → attended → converted → paid →
 // campaign report shows 1 paid member. Plus the public pieces' safety and every CRM screen.
@@ -19,7 +19,6 @@ async function staffSignIn(
   owner: { email: string; password: string },
 ) {
   await signIn(page, owner.email, owner.password);
-  await passOtp(page, owner.email);
   await expect(page.getByRole("heading", { name: /^Welcome/ })).toBeVisible();
 }
 

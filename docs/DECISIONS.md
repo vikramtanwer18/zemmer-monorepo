@@ -61,6 +61,24 @@ Library: **Better Auth** (verify current API before implementing; swap only with
 - Two **separate realms**: platform and tenant use different cookie names, different auth secrets, different session tables, and different subdomains (`admin.` vs `app.`). A tenant session is never valid in apps/admin and vice versa.
 - Login, OTP, password-reset, and invite endpoints are rate-limited (Redis) per IP and per account.
 
+**Amendment (2026-11-23, product owner): email verification by code.** New tenant-realm accounts (owners, invited
+staff, members) verify their email with a **6-digit code**, not a link: sign-up → "Verify your email" page → code →
+signed in → onboarding (owners) or back to the invitation / join link. Same rules as the OTP above: 6 digits, 10 min,
+single use, hashed at rest, 5 attempts per code, Redis limits per IP and per account. Codes are sent to and accepted
+for **unverified accounts only** (never a password-free sign-in); signing in before verifying sends a fresh code.
+Better Auth's email-OTP plugin provides it; its code sign-in, reset and email-change endpoints are disabled. The
+session created by a correct sign-up code counts as **email-OTP verified** (it proves the same inbox), so a new owner
+is not asked for a second code right after onboarding; later sign-ins still require the OTP. Self-serve onboarding asks
+gym name, business name (optional), state, city and first branch; timezone (Asia/Kolkata), currency (INR), address,
+GSTIN and the rest are edited in Settings.
+
+**Amendment (2026-11-23, product owner): no forced sign-in code in the gym app.** Gym owners and administrators are
+no longer always asked for the email OTP ("Check it's you") after the password, at sign-in or after sign-up. The
+code applies to everyone on the gym's staff (owners and administrators included) **only when the gym turns on**
+"Require an email code at sign-in for all staff" in Settings → Security; trusted devices then allowed for 30 days.
+Members unchanged (no code). The **platform admin** console (apps/admin) still requires the code. Risk accepted by the
+product owner: an owner account is protected by its password alone unless the gym turns the setting on.
+
 ## D-04 Global identity — Accepted
 
 - One global `User` per email in the tenant realm. A person can be a member of gym A, a member of gym B, and staff at gym C.
@@ -80,6 +98,14 @@ Library: **Better Auth** (verify current API before implementing; swap only with
 ## D-06 Hosting — Accepted
 
 AWS: **EC2** (Docker containers for admin, web, worker behind a load balancer / reverse proxy with TLS), **RDS PostgreSQL**, **ElastiCache Redis**, **S3** (private buckets, presigned URLs), **SES** for email. Secrets via AWS Secrets Manager or SSM Parameter Store. Local dev uses Docker Compose: Postgres, Redis, MinIO, Mailpit.
+
+**Amendment (2026-11-23, product owner):** email goes through **Resend** in every environment
+(`EMAIL_PROVIDER=resend`, API key + sender `noreply@zemmer.in` on the domain verified in Resend), replacing SES and
+Mailpit. Mailpit is removed from Docker Compose and CI; **MinIO stays** (file storage). Mail to reserved test domains
+(`.test`, `.example`, `.invalid`, `.localhost`, `.local`, `example.com/net/org`) is never sent; outside production it is
+written to `<repo>/.dev-mail` (`pnpm dev:mail`) so demo accounts can still sign in. Automated tests never send email:
+unit/integration tests use the memory sender, e2e servers `EMAIL_PROVIDER=file` (same folder, read by the Playwright
+helpers). SES and SMTP adapters remain as optional providers.
 
 ## D-07 Roles — Accepted
 
@@ -115,6 +141,14 @@ Installable PWA first (apps/web member route group), mobile-first. All member fe
 - A browser redirect never marks anything paid; only a verified webhook or a successful reconciliation fetch does.
 - Fonix's own Razorpay account is used **only** for SaaS subscription billing (gym → platform) and is fully separate.
 
+**Amendment (2026-11-28, product owner): SaaS billing goes live.**
+- **Keys in the server environment:** `PLATFORM_RAZORPAY_KEY_ID`, `PLATFORM_RAZORPAY_KEY_SECRET` and `PLATFORM_RAZORPAY_WEBHOOK_SECRET` (admin app and worker). Mode comes from the key prefix (`rzp_test_` / `rzp_live_`). When they are set they win over the account saved in Admin → Billing setup, which then can't be changed there. They are server secrets like the other env secrets (never committed, never logged). The console-saved, encrypted account stays available for deployments that prefer it. The webhook secret may be empty in development (webhooks refused); it is required in production.
+- **Prices:** Starter ₹499, Growth ₹799, Pro ₹999 a month, GST included. Every 6 months is 10% off, yearly is 20% off (₹2,694.60 / ₹4,790.40, ₹4,314.60 / ₹7,670.40, ₹5,394.60 / ₹9,590.40). Features and limits are unchanged.
+- **Razorpay plan and subscription ids are tied to the account that created them** (`provider_account_key`) and are never reused under other keys or modes. Moving from test to live keys makes new plans and needs a new checkout.
+- **Trials (changed 2026-12-01, product owner):** a checkout during the free trial is charged straight away. The first payment starts the paid plan and ends the rest of the trial; the plan page says so before the owner chooses. No `start_at`, so there is no small refunded Razorpay authorisation payment. This replaces "starts charging when the trial ends".
+- **Plan changes:** an in-place change (PATCH) when Razorpay allows it. Razorpay refuses it for UPI and eMandate, so then the current subscription ends at the period end and a new one on the new plan starts right after, which the owner authorises.
+- **Missed webhooks:** the state is also read from Razorpay, hourly and when the owner opens Plan & usage. SaaS bills are still issued from the `subscription.charged` webhook.
+
 ## D-11 GST and invoicing — Accepted
 
 - Tenant setting: GST-registered **or** unregistered (per branch override allowed if branches have different GSTINs).
@@ -137,6 +171,13 @@ Installable PWA first (apps/web member route group), mobile-first. All member fe
 - Use the **OpenAI-compatible SDK** (`openai` npm package with configurable `baseURL`). The **platform admin configures** provider name, base URL, model, and API key (encrypted) in apps/admin. Optional per-plan enable/disable via entitlements.
 - The model only gets server-defined, read-only tools with Zod-validated arguments, executed under the caller's `AuthContext`. No raw SQL, no secrets, no cross-tenant data. Figures come from deterministic services, never from the model.
 - Tool-calling support differs between OpenAI-compatible providers; the adapter must detect failure and degrade to "answer from pre-computed summary" rather than invent numbers.
+
+**Amendment (2026-12-01, product owner): several providers, one active.**
+- Admin → AI provider keeps any number of providers (each with its own URL, model, encrypted key, timeout, answer length and test result). Exactly **one is active** (`ai_provider.active`), and the gym Copilot, the worker's log purge and the evals read the active one.
+- **Switching:** a provider can be made active only after its connection test passes. The switch carries the Copilot settings (on/off, per-gym rate, log retention) over, so the Copilot doesn't pause.
+- **Editing and removing:** editing the active provider's URL, model or key switches the Copilot off until it passes its test again. The active provider can't be removed.
+- Every add, edit, test, switch and removal is audited, and keys never appear in the audit log.
+- Saving refuses a key from one provider with another provider's URL (OpenRouter `sk-or-…`).
 
 ## D-14 Delivery order — Accepted
 

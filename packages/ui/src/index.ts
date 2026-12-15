@@ -61,3 +61,4 @@ export {
   MOBILE_TAB_ICONS,
 } from "./navigation";
 export { ColumnVisibility } from "./column-visibility";
+export { ZemmerLogo, ZemmerMark } from "./zemmer-logo";

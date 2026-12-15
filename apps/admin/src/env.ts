@@ -1,10 +1,8 @@
 import "server-only";
-import { loadEnv, adminEnvSchema, type AdminEnv } from "@gym/env";
+import { adminEnvSchema, cachedEnv, loadEnv, type AdminEnv } from "@gym/env";
 
-let cached: AdminEnv | undefined;
-
-/** Validated server environment. Validates on first call, then caches. */
-export function getEnv(): AdminEnv {
-  cached ??= loadEnv(adminEnvSchema);
-  return cached;
-}
+/**
+ * Validated server environment. Validated once in production; in development again after `.env`
+ * changes (the services rebuild with it, e.g. a new email provider).
+ */
+export const getEnv: () => AdminEnv = cachedEnv(() => loadEnv(adminEnvSchema));

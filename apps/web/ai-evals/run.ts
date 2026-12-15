@@ -129,8 +129,8 @@ try {
   };
   const provider = fake
     ? null
-    : await platform.aiProvider.findUnique({
-        where: { id: "default" },
+    : await platform.aiProvider.findFirst({
+        where: { active: true },
         select: {
           label: true,
           model: true,

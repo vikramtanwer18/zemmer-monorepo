@@ -189,6 +189,27 @@ describe("OtpService", () => {
     expect(h.verified.has("s1")).toBe(true);
   });
 
+  it("sendIfNone: opening the page sends once; reloads don't; a used or expired code is replaced", async () => {
+    const h = harness();
+    expect(await h.service.sendIfNone({ ...who, email: "a@b.test" })).toBe(
+      true,
+    );
+    // Reload a minute later: the code still works, nothing new is sent.
+    h.advance(60_000);
+    expect(await h.service.sendIfNone({ ...who, email: "a@b.test" })).toBe(
+      false,
+    );
+    expect(h.sent).toHaveLength(1);
+    // Expired: the next page open sends a fresh one.
+    h.advance(OTP_TTL_MS);
+    expect(await h.service.sendIfNone({ ...who, email: "a@b.test" })).toBe(
+      true,
+    );
+    expect(h.sent).toHaveLength(2);
+    await h.service.verify({ ...who, code: h.sent[1]! });
+    expect(h.verified.has("s1")).toBe(true);
+  });
+
   it("rejects input that is not 6 digits without touching the store", async () => {
     const h = harness();
     await expect(

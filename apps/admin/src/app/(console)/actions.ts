@@ -10,11 +10,13 @@ import {
   endSupportSession,
   removeOverride,
   resendOwnerInvitation,
+  setPlanPrices,
   setPlanStatus,
   startSupportSession,
   updatePlanFeatures,
   updatePlatformSettings,
 } from "@gym/core/platform";
+import { createProviderPlansForPlan } from "@gym/core/saas-billing";
 import { checkboxSchema, formDataToObject } from "@gym/core/validation";
 import type { FormActionResult } from "@gym/ui";
 import { redirect } from "next/navigation";
@@ -156,7 +158,7 @@ export async function createPlanAction(
         await getPlatformContext(),
         formDataToObject(form),
       ),
-    "Draft plan created. Set its features, then publish it.",
+    "Draft plan created. Set its features and prices, then publish it.",
   );
 }
 
@@ -193,19 +195,46 @@ export async function updatePlanFeaturesAction(
   }, "Plan features saved.");
 }
 
-export async function setPlanStatusAction(form: FormData) {
-  const status = z.enum(["ACTIVE", "RETIRED"]).parse(form.get("status"));
-  return runAndReturn(
-    "/plans",
+/** A draft plan's prices: monthly, and 6-month / yearly (blank = 10% / 20% off). */
+export async function setPlanPricesAction(
+  _: FormActionResult | null,
+  form: FormData,
+): Promise<FormActionResult> {
+  return formAction(
     async () =>
-      setPlanStatus(
+      setPlanPrices(
         services().deps,
         await getPlatformContext(),
         uuid(form.get("planId")),
-        status,
+        {
+          monthly: String(form.get("monthly") ?? ""),
+          halfYearly: String(form.get("halfYearly") ?? ""),
+          yearly: String(form.get("yearly") ?? ""),
+        },
       ),
-    status === "ACTIVE" ? "Plan published." : "Plan retired.",
+    "Prices saved. Publish the plan to put it on sale.",
   );
+}
+
+export async function setPlanStatusAction(form: FormData) {
+  const status = z.enum(["ACTIVE", "RETIRED"]).parse(form.get("status"));
+  const planId = uuid(form.get("planId"));
+  const result = await runAction(async () =>
+    setPlanStatus(services().deps, await getPlatformContext(), planId, status),
+  );
+  if (!result.ok)
+    redirect(
+      `/plans?${new URLSearchParams({ error: result.error.message.slice(0, 200) })}`,
+    );
+  let notice = "Plan retired.";
+  if (status === "ACTIVE") {
+    // On sale now: make its Razorpay plans (or they are made at the first checkout).
+    const rp = await createProviderPlansForPlan(services().billing, planId);
+    notice = rp.ok
+      ? `Plan published, and its ${rp.count} Razorpay plans are ready.`
+      : `Plan published. Razorpay plans weren't created now (${rp.reason}); they'll be made at the first checkout or with Billing → Setup → "Create plans in Razorpay".`;
+  }
+  redirect(`/plans?${new URLSearchParams({ notice: notice.slice(0, 300) })}`);
 }
 
 // --- settings ------------------------------------------------------------------------

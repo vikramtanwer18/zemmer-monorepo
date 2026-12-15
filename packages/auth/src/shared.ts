@@ -66,6 +66,15 @@ export function rateLimitHooks(limiter: RateLimiter) {
         case "/send-verification-email":
           await enforce(limiter, "verify-email:account", email);
           break;
+        // Sign-up email codes (tenant realm): same limits as the second-factor codes.
+        case "/email-otp/send-verification-otp":
+          await enforce(limiter, "otp-send:ip", ip);
+          await enforce(limiter, "otp-send:account", email);
+          break;
+        case "/email-otp/verify-email":
+          await enforce(limiter, "otp-verify:ip", ip);
+          await enforce(limiter, "otp-verify:account", email);
+          break;
       }
     }),
     after: createAuthMiddleware(async (ctx) => {

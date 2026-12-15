@@ -3,7 +3,118 @@
 Update this file at the end of every session with **evidence** (commands you ran and their results).
 Never mark something complete that is mocked, partial, or untested.
 
-Last updated: 2026-11-06, M8 built locally against a fake AI provider (Claude Code)
+Last updated: 2026-11-23, sign-up by email code + new auth pages; sign-up email fix; Zemmer logo kit applied; email switched to Resend; public plans API added (Claude Code)
+
+## Infrastructure changes after M8 (2026-11-21 → 23)
+
+- **Public SaaS price list:** `GET /api/public/v1/plans` (gym app) for the marketing site (`docs/API_DESIGN.md`):
+  latest ACTIVE plan versions, active prices with savings, every plan feature (defaults merged; expenses/POS/inventory
+  marked `coming_soon`), trial; cached 5 min; CORS for `PUBLIC_SITE_ORIGINS` (`http://localhost:3000,https://zemmer.in`).
+  Evidence: `public-plans.int.test.ts` 2/2; payload checked on the dev database; over HTTP (2026-11-23, `next dev`):
+  200, `Access-Control-Allow-Origin: https://zemmer.in`, cache header as above, 3 plans × 3 prices × 19 features,
+  trial 14 days. (`next build` not re-run since Next.js 16.4.3 showed a security-advisory notice; upgrade still open.)
+- **Email → Resend** (D-06 amendment): `EMAIL_PROVIDER=resend` for web, admin and worker (one `emailConfigFromEnv`);
+  Reply-To `PLATFORM_SUPPORT_EMAIL`; idempotency keys on notification emails; reserved test domains never sent
+  (captured to `.dev-mail/` outside production; `pnpm dev:mail`). **Mailpit removed** (Compose, `services:up`, CI);
+  **MinIO kept**. E2E: Playwright/CI servers use `EMAIL_PROVIDER=file` and the helpers read `.dev-mail/`. Evidence:
+  env validates for all three apps; `GET https://api.resend.com/domains` → 200, `zemmer.in` verified; integrations
+  unit tests 25 (5 new: payload/headers, error mapping without the key, retryable 429/5xx, reserved domains,
+  local capture, file provider).
+- **Sign-up email not sent (fixed):** an owner signing up got no verification email. Cause: the dev servers read the
+  root `.env` once (dotenv in `next.config.ts`; Next.js only watches its own app folder) and cached env + services
+  for the process, so they kept sending through the removed Mailpit; Better Auth sends in the background and only
+  logged `Failed to run background task: AggregateError`. Fix: in development `next.config.ts` watches the root `.env`
+  (shell/test-runner values still win, e.g. e2e's `EMAIL_PROVIDER=file`); `cachedEnv` (`@gym/env`) re-validates when
+  the environment changes and web/admin `services()` rebuild; every failed send is logged as `email not sent` with
+  the provider, recipient domain and cause (`reportSendFailures`). Evidence: verification email to the owner's real
+  address accepted by Resend and **delivered** (Resend API, 2026-11-23 09:48 UTC); an `APP_NAME` change in `.env`
+  reached both running servers without a restart; `apps/worker/test/env-reload.test.ts` 4/4.
+- **Zemmer branding (logo kit `zemmer-webapp/zemmer-logo-kit`):** favicon.ico, icon.svg and apple-icon in both apps;
+  Open Graph / Twitter image in the gym app (`metadataBase` from `APP_URL`); member PWA icons + apple-touch-icon and
+  manifest name "Zemmer"; `ZemmerLogo` / `ZemmerMark` in `@gym/ui` (generated from the kit SVGs) shown in `AppShell`
+  and `AuthCard`; `APP_NAME` default "Zemmer"; titles "Zemmer" / "Zemmer Platform Admin". Evidence: sign-in pages
+  of both apps serve the new icon links and logo; screenshots of /sign-in and /ui checked; `@gym/ui` tests 12/12.
+- **Sign-up with a 6-digit email code + new auth pages** (D-03 amendment): sign-up emails a code (Better Auth
+  email-OTP plugin, hashed, 10 min, 5 attempts; code sign-in/reset/check endpoints disabled; codes only for unverified
+  accounts; Redis limits on send/verify); `/verify-email` page; unverified sign-in (staff and member app) goes there with
+  a fresh code; the sign-up code session counts as OTP-verified (no second code after onboarding); `/check-email`
+  redirects to the code page. Onboarding asks gym name, business name (optional), state, city (required), branch
+  (`ownerOnboardingFormSchema` / `onboardOwnerFromForm` in core); the rest stays in Settings. Sign-in, sign-up,
+  verify-email, onboarding and the other staff auth pages use `AuthSplit`: website-style split page (concrete panel
+  with Big Shoulders headline, product points in the module plate colours, sign-up steps, drawn bumper plates; form on
+  white; no photos per the website's design rules). Evidence: `auth.int.test.ts` 12/12 (5 new: code not link, stored
+  hashed, wrong code refused, single use, session OTP-verified, unverified-sign-in sends a fresh code, no code for
+  verified accounts, disabled endpoints 404, per-account limit); `onboarding-form.test.ts` 3/3; lint + check-types for
+  web, auth, core, ui, integrations pass; screenshots at 1440 px and 390 px checked.
+  Fix (same day): signing up again with an existing email sent nothing (Better Auth answers like a new sign-up on
+  purpose, so emails can't be probed), leaving the person on the code page. Now `onExistingUserSignUp` emails a
+  verified account "You already have a Zemmer account" (sign-in + reset links, password unchanged) and an unverified
+  one a fresh code; the code page says so. Evidence: `auth.int.test.ts` 13/13.
+- **Several AI providers, one active** (D-13 amendment, 2026-12-01):
+  - **Data:** migration `20261201090000_ai_multiple_providers` adds `active`, drops the single-row rule and grants
+    `active` to `gym_app`. The existing OpenRouter row became the active one.
+  - **Core:** `createAiProvider`, `updateAiProvider`, `deleteAiProvider`, `activateAiProvider` (passing test
+    required, settings carried over, advisory lock so only one is active), `updateCopilotSettings`, and
+    `testAiProvider(…, providerId)`. `saveAiProvider` now acts on the active provider.
+  - **Runtime:** the gym Copilot, the worker purge and the evals read the active provider.
+  - **Admin → AI provider:** Copilot settings, then one card per provider (Test connection, Make active, Edit,
+    Remove), then "Add a provider".
+  - **Evidence:** `m8.int.test.ts` 13/13 (new: add, mismatch refused, untested can't activate, test leaves the
+    active one alone, switch keeps the Copilot on, the runtime uses the new one, the active one can't be removed,
+    editing the active one needs a new test, keys not in the audit log); lint + check-types for core, admin, web,
+    worker, auth; dev servers restarted.
+- **AI provider made production-ready** (2026-12-01):
+  - **Provider:** OpenRouter configured in Admin → AI provider (base URL `https://openrouter.ai/api/v1`, model
+    `openai/gpt-4.1-mini`). The connection test passed with tool calling.
+  - **Fake off by default:** `AI_FAKE_ENABLED` defaults to `false` in `.env.example`. The e2e servers turn the fake on
+    (`apps/web/playwright.config.ts`) so tests never call or pay a provider. It is still refused in production.
+  - **Mismatch guard:** saving refuses an OpenRouter key with another provider's URL, or the reverse
+    (`keyUrlMismatch`); that mix-up had caused a 401. Admin hints now show the OpenAI and OpenRouter URLs.
+  - **Cleanup:** fake data removed from the dev database (78 `ai_request_log` rows with mode FAKE) and the fake eval
+    reports were deleted.
+  - **Evidence:** `key-url.test.ts` 3/3 (copilot unit tests 10/10); `m8.int.test.ts` 12/12; lint + check-types for
+    core, admin, web.
+- **SaaS billing made ready for real Razorpay** (D-10 amendment, 2026-11-28):
+  - **Prices:** ₹499 / ₹799 / ₹999 a month with 10% / 20% off for 6 / 12 months. Set by migration
+    `20261128090000_saas_prices_and_provider_account`; features unchanged.
+  - **Keys:** `PLATFORM_RAZORPAY_*` from `.env` override the console account (mode from the key prefix; webhook
+    secret optional in dev, required in prod).
+  - **Account tracking:** `provider_account_key` on prices and subscriptions, so fake or test ids are never reused.
+  - **Prices on sale:** `listPrices` shows the latest ACTIVE version only.
+  - **Razorpay plans:** the admin "Create plans in Razorpay" button (`syncProviderPlans`) creates them up front, and a
+    concurrent creation is guarded.
+  - **Checkout:** a checkout during the trial is charged straight away (changed 2026-12-01: no `start_at`, no ₹5
+    authorisation; the trial ends at payment; Plan & usage tells trialing owners). A plan change Razorpay refuses (UPI or
+    eMandate) falls back to cancel-at-period-end plus a new subscription starting at the period end.
+  - **Missed webhooks:** `reconcileSubscriptions` runs hourly in the lifecycle job; `refreshTenantSubscription`
+    runs when Plan & usage opens (signed internal `/api/internal/billing/refresh`). Webhook price matching also uses
+    the `priceId` in the notes.
+  - **Cleanup:** fake billing data removed from the dev database (fake account, 5 fake subscriptions reset to a
+    14-day trial, 3 fake SaaS bills and payments, 6 fake webhook events). The marketing site snapshot
+    (`zemmer-webapp/content/plans.snapshot.json`) was refreshed with the new prices.
+  - **Evidence:**
+    - Razorpay TEST key check passed. 9 Razorpay test plans were created through the API (`plan_U5se…`).
+    - A real test subscription was created with `start_at`, fetched and cancelled.
+    - `m4.int.test.ts` + `public-plans.int.test.ts` 27/27 (6 new: env account wins, ids never reused across accounts,
+      trial `start_at`, reconcile without webhooks, UPI fallback, card change in place).
+    - `platform-razorpay-env.test.ts` 3/3; lint + check-types for core, env, integrations, admin, web, worker.
+  - **Not verified live yet:** a paid checkout end to end, webhooks (they need a public `ADMIN_URL`), and a PATCH plan
+    change (needs an authorised card subscription).
+- **Sign-in code sent automatically** (platform admin and gym "Check it's you"): opening the page emails the code
+  (`OtpService.sendIfNone`: only if the session has no usable code, so reloads don't resend); the "Email me a code"
+  button is replaced by "Resend code" under the form. Evidence: `otp.test.ts` 14/14 (new sendIfNone case); lint +
+  check-types for web, admin, auth pass; e2e fixtures updated (not re-run).
+- **No forced sign-in code for gym owners/administrators** (D-03 amendment, product owner): GYM_OWNER and GYM_ADMIN
+  moved from `mfa: "required"` to `"tenant-setting"`, so "Check it's you" appears only when the gym turns on
+  Settings → Security "Require an email code at sign-in for all staff" (owners included; trusted device 30 days).
+  Platform admin console unchanged (code still required). `docs/PERMISSIONS.md` regenerated. e2e: owner `passOtp`
+  steps removed from 9 specs; new m1 test for the opt-in path. Evidence: core 269/269 (authz updated), auth unit 27/27
+  incl. the permissions-doc drift test, auth integration 157 run (11 failures in m3/m6/m7 under a slow full run; those
+  3 files 49/49 when rerun), lint + check-types pass for web/core/auth. E2E not re-run. **E2E not re-run**: `m1`/`m2` specs
+  updated for the code flow (`enterSignupCode`).
+- Checks after both changes: format pass; lint and type checks pass for ui, env, integrations, worker, web, admin
+  (one parallel `web:check-types` run failed on untouched files while the dev server rewrote its types; passed when
+  rerun alone); worker unit tests 6/6.
 
 ## M8 — Intelligence: reports, full dashboard, AI Copilot (built locally, 2026-11-06; AI provider: fake only)
 
@@ -768,14 +879,14 @@ M2 bugs found by these runs and fixed:
 
 ## Integrations awaiting credentials or approval
 
-| Integration                      | State                                                                      | Blocker                                                                                   |
-| -------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Razorpay (tenant accounts)       | Built, **mock-tested only** (fake provider)                                | Needs a pilot gym's test keys                                                             |
-| Razorpay (platform SaaS billing) | Built, **mock-tested only** (fake provider)                                | Needs Fonix/client test keys                                                              |
-| AWS SES                          | Adapter written (`SesEmailSender`), **not tested live**; Mailpit locally   | Needs verified domain + production access                                                 |
-| WhatsApp Cloud API               | Built, **mock-tested only** (fake provider); Embedded Signup behind a flag | Needs the operator's Meta app + a test WABA; Embedded Signup needs Tech Provider approval |
-| AI provider                      | Not started (M8)                                                           | Needs base URL + key configured in admin                                                  |
-| Google OAuth                     | Code ready, **not configured** (button hidden)                             | Needs OAuth client id/secret; redirect URI `${APP_URL}/api/auth/callback/google`          |
+| Integration                      | State                                                                                                                     | Blocker                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Razorpay (tenant accounts)       | Built, **mock-tested only** (fake provider)                                                                               | Needs a pilot gym's test keys                                                             |
+| Razorpay (platform SaaS billing) | Built, **mock-tested only** (fake provider)                                                                               | Needs Fonix/client test keys                                                              |
+| Email (Resend)                   | `ResendEmailSender` (HTTP API); key checked live: `zemmer.in` **verified** (2026-11-23). No real email sent by Claude yet | Mailpit removed; SES adapter kept as an option (not tested live)                          |
+| WhatsApp Cloud API               | Built, **mock-tested only** (fake provider); Embedded Signup behind a flag                                                | Needs the operator's Meta app + a test WABA; Embedded Signup needs Tech Provider approval |
+| AI provider                      | Live-tested 2026-12-01: OpenRouter (`openai/gpt-4.1-mini`), connection test OK, tool calling works                        | Switch the Copilot on in Admin → AI provider; production keeps `AI_FAKE_ENABLED=false`    |
+| Google OAuth                     | Code ready, **not configured** (button hidden)                                                                            | Needs OAuth client id/secret; redirect URI `${APP_URL}/api/auth/callback/google`          |
 
 ## Assumptions made
 

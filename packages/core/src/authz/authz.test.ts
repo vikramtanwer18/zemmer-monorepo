@@ -82,14 +82,12 @@ describe("permission checks", () => {
 });
 
 describe("mfaRequirement (D-03)", () => {
-  it("owners and administrators always need the code, without trusted devices", () => {
-    expect(mfaRequirement(["GYM_OWNER"], false)).toEqual({
+  it("owners and administrators need the code only when the gym turns it on (D-03 amendment)", () => {
+    expect(mfaRequirement(["GYM_OWNER"], false).required).toBe(false);
+    expect(mfaRequirement(["GYM_ADMIN", "MEMBER"], false).required).toBe(false);
+    expect(mfaRequirement(["GYM_OWNER"], true)).toEqual({
       required: true,
-      trustedDeviceAllowed: false,
-    });
-    expect(mfaRequirement(["GYM_ADMIN", "MEMBER"], false)).toEqual({
-      required: true,
-      trustedDeviceAllowed: false,
+      trustedDeviceAllowed: true,
     });
   });
 
