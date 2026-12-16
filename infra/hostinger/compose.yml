@@ -1,0 +1,213 @@
+# Production on one Hostinger VPS (Docker template). Guide: docs/DEPLOY_HOSTINGER.md
+#
+# Everything runs on this host: Caddy (TLS) → web / admin, plus Postgres, Redis and MinIO (files).
+# Only Caddy publishes ports (80, 443). Databases are never reachable from the internet.
+#
+# Two settings files sit next to this one (never committed; create them with init-env.sh):
+#   .env      infrastructure: host names, database / Redis / MinIO passwords. Compose reads it for
+#             the ${...} values below; no application container receives it whole.
+#   app.env   application settings (auth secrets, Resend, Razorpay, …) for web, admin and worker.
+#
+# Run every command from this folder:  cd infra/hostinger && docker compose ps
+
+name: zemmer
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-app: &app
+  restart: unless-stopped
+  env_file: app.env
+  logging: *logging
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  # ---------------------------------------------------------------- applications
+  web:
+    <<: *app
+    build: { context: ../.., dockerfile: apps/web/Dockerfile }
+    image: zemmer-web:latest
+    environment:
+      APP_URL: https://${APP_HOST:?set APP_HOST in .env}
+      ADMIN_URL: https://${ADMIN_HOST:?set ADMIN_HOST in .env}
+      # Runtime role: row-level security applies.
+      DATABASE_URL: postgresql://gym_app:${GYM_APP_PASSWORD:?}@postgres:5432/gym
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
+      S3_ENDPOINT: https://${FILES_HOST:?set FILES_HOST in .env}
+      S3_FORCE_PATH_STYLE: "true"
+      S3_BUCKET: ${S3_BUCKET:-zemmer-uploads}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
+
+  admin:
+    <<: *app
+    build: { context: ../.., dockerfile: apps/admin/Dockerfile }
+    image: zemmer-admin:latest
+    environment:
+      PORT: "3001"
+      APP_URL: https://${APP_HOST}
+      ADMIN_URL: https://${ADMIN_HOST}
+      # Platform role: platform schema only, no gym data.
+      PLATFORM_DATABASE_URL: postgresql://gym_platform:${GYM_PLATFORM_PASSWORD:?}@postgres:5432/gym
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+
+  worker:
+    <<: *app
+    build: { context: ../.., dockerfile: apps/worker/Dockerfile }
+    image: zemmer-worker:latest
+    environment:
+      WORKER_HEALTH_PORT: "4100"
+      APP_URL: https://${APP_HOST}
+      ADMIN_URL: https://${ADMIN_HOST}
+      DATABASE_URL: postgresql://gym_app:${GYM_APP_PASSWORD}@postgres:5432/gym
+      PLATFORM_DATABASE_URL: postgresql://gym_platform:${GYM_PLATFORM_PASSWORD}@postgres:5432/gym
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      S3_ENDPOINT: https://${FILES_HOST}
+      S3_FORCE_PATH_STYLE: "true"
+      S3_BUCKET: ${S3_BUCKET:-zemmer-uploads}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+
+  # One-off commands: migrations, first platform admin. Never runs on `up`.
+  #   docker compose run --rm tools pnpm db:deploy
+  #   docker compose run --rm tools pnpm platform:create-admin
+  tools:
+    build: { context: ../.., dockerfile: infra/hostinger/tools.Dockerfile }
+    image: zemmer-tools:latest
+    profiles: ["tools"]
+    env_file: app.env
+    environment:
+      APP_URL: https://${APP_HOST}
+      ADMIN_URL: https://${ADMIN_HOST}
+      # Owner role: migrations only.
+      MIGRATION_DATABASE_URL: postgresql://gym_owner:${GYM_OWNER_PASSWORD:?}@postgres:5432/gym
+      PLATFORM_DATABASE_URL: postgresql://gym_platform:${GYM_PLATFORM_PASSWORD}@postgres:5432/gym
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # ---------------------------------------------------------------- edge
+  # Gets and renews Let's Encrypt certificates for the three host names.
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      APP_HOST: ${APP_HOST}
+      ADMIN_HOST: ${ADMIN_HOST}
+      FILES_HOST: ${FILES_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      default:
+        # The apps call MinIO at https://FILES_HOST (the same URL browsers use, so presigned links
+        # work). This alias sends those calls straight to Caddy inside Docker.
+        aliases: ["${FILES_HOST}"]
+    depends_on: [web, admin, minio]
+
+  # ---------------------------------------------------------------- data
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: gym
+      # Read once by postgres-init/10-roles.sh, when the data volume is first created.
+      GYM_OWNER_PASSWORD: ${GYM_OWNER_PASSWORD}
+      GYM_APP_PASSWORD: ${GYM_APP_PASSWORD}
+      GYM_PLATFORM_PASSWORD: ${GYM_PLATFORM_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gym"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    logging: *logging
+    # BullMQ needs noeviction: an evicted job key would silently lose a job.
+    command: >
+      redis-server --appendonly yes --maxmemory-policy noeviction
+      --requirepass ${REDIS_PASSWORD:?}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    # The official minio/minio image is no longer published on Docker Hub; Chainguard builds it from source.
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    logging: *logging
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+      # Browsers upload logos/photos straight to MinIO (presigned POST) from the gym app only.
+      MINIO_API_CORS_ALLOW_ORIGIN: https://${APP_HOST}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Creates the private bucket and a key limited to it (the apps never get the root key).
+  # Runs on every `up`; safe to repeat.
+  minio-init:
+    image: cgr.dev/chainguard/minio:latest
+    restart: "no"
+    logging: *logging
+    depends_on:
+      minio: { condition: service_healthy }
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET: ${S3_BUCKET:-zemmer-uploads}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null
+        mc mb --ignore-existing "local/$$S3_BUCKET"
+        mc anonymous set none "local/$$S3_BUCKET" >/dev/null
+        cat > /tmp/policy.json <<EOF
+        {"Version":"2012-10-17","Statement":[
+          {"Effect":"Allow","Action":["s3:GetBucketLocation","s3:ListBucket"],"Resource":["arn:aws:s3:::$$S3_BUCKET"]},
+          {"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::$$S3_BUCKET/*"]}]}
+        EOF
+        mc admin policy create local zemmer-app /tmp/policy.json >/dev/null
+        mc admin user add local "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY" >/dev/null
+        mc admin policy attach local zemmer-app --user "$$S3_ACCESS_KEY_ID" >/dev/null 2>&1 || true
+        echo "bucket $$S3_BUCKET ready; app key limited to it"
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  caddy-data:
+  caddy-config:

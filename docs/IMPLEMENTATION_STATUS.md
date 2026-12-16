@@ -3,7 +3,31 @@
 Update this file at the end of every session with **evidence** (commands you ran and their results).
 Never mark something complete that is mocked, partial, or untested.
 
-Last updated: 2026-11-23, sign-up by email code + new auth pages; sign-up email fix; Zemmer logo kit applied; email switched to Resend; public plans API added (Claude Code)
+Last updated: 2026-12-16, Hostinger VPS deployment kit + guide verified locally (Claude Code). Before that 2026-11-23, sign-up by email code + new auth pages; sign-up email fix; Zemmer logo kit applied; email switched to Resend; public plans API added (Claude Code)
+
+## Hostinger VPS deployment (2026-12-16) — prepared and verified locally, not yet deployed
+
+- **What:** `infra/hostinger/` (compose stack: Caddy + web/admin/worker + Postgres 18, Redis 8, MinIO, `tools`
+  one-off image; `init-env.sh`, `release.sh`, `backup.sh`, `postgres-init/10-roles.sh`) and the operator guide
+  `docs/DEPLOY_HOSTINGER.md` for platform.zemmer.in (console), admin.zemmer.in (gyms + members), files.zemmer.in.
+  Hosting change proposed as a D-06 amendment (needs product-owner acceptance).
+- **Evidence (local, Docker Desktop, empty volumes, stand-in `*.zemmer.localhost` names, Caddy internal CA, Mailpit):**
+  all four images built; roles created non-superuser / no BYPASSRLS; `release.sh` applied 25 migrations as
+  `gym_owner`, all services healthy; production env guard refused `PAYMENTS_FAKE_ENABLED=true`; `db:seed` refused
+  in production; `platform:create-admin` → 1 platform user, 0 gyms; Playwright through Caddy: platform admin
+  sign-in + email code, System health (15 queues ok), gym sign-up → code → onboarding, logo upload to MinIO (204,
+  CORS) and presigned GET; app storage key denied other buckets/admin API; `backup.sh` + restore drill (6 s, counts
+  equal) + full recovery incl. files, then the browser run passed again; `down`/`up` kept data. Full table in the
+  guide's "Verification record". Test stack, images and env files removed afterwards.
+- **Not verified (needs the real VPS):** Let's Encrypt for the zemmer.in names, Hostinger firewall, Resend
+  delivery, build time/memory on the chosen plan, Razorpay/Meta webhooks.
+- **Assumptions:** MinIO on the VPS instead of S3 (presigned POST needs a public endpoint → `files.` host; Caddy
+  network alias keeps app→MinIO calls inside Docker); Redis with a password; `.env` (infra) and `app.env` (apps)
+  kept apart so app containers never get the superuser/owner/MinIO-root passwords; `.dockerignore` now excludes
+  nested `.env` / `*.env` files.
+- **Note:** no Docker image build runs in CI; the first full builds were this verification. A pnpm 11
+  supply-chain metadata check during `pnpm install` makes builds sensitive to npm-registry outages (one local
+  attempt failed on a DNS outage; retry passed).
 
 ## Infrastructure changes after M8 (2026-11-21 → 23)
 

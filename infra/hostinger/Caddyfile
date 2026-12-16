@@ -1,0 +1,29 @@
+# Host names come from infra/hostinger/.env (APP_HOST, ADMIN_HOST, FILES_HOST).
+# Caddy gets and renews Let's Encrypt certificates on its own; the DNS A records for all three
+# names must point at this VPS before the first start.
+{
+	email {$ACME_EMAIL}
+}
+
+# Gym staff dashboard + member PWA (apps/web).
+{$APP_HOST} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}
+
+# Platform operator console (apps/admin).
+{$ADMIN_HOST} {
+	encode zstd gzip
+	# Optional extra wall: allow only your office/VPN addresses (space-separated), then restart caddy.
+	# @blocked not remote_ip 203.0.113.10 198.51.100.0/24
+	# respond @blocked 403
+	reverse_proxy admin:3001
+}
+
+# Private file storage (MinIO). Only presigned URLs work here; the bucket is not public.
+{$FILES_HOST} {
+	request_body {
+		max_size 50MB
+	}
+	reverse_proxy minio:9000
+}

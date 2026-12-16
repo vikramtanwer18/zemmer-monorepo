@@ -40,6 +40,10 @@ yarn-error.log*
 # Prisma output
 generated
 
+# Deployment secrets and backups on the server (infra/hostinger)
+infra/hostinger/app.env
+infra/hostinger/backups/
+
 # Allow the example env file
 !.env.example
 

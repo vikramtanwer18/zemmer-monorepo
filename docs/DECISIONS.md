@@ -107,6 +107,15 @@ written to `<repo>/.dev-mail` (`pnpm dev:mail`) so demo accounts can still sign 
 unit/integration tests use the memory sender, e2e servers `EMAIL_PROVIDER=file` (same folder, read by the Playwright
 helpers). SES and SMTP adapters remain as optional providers.
 
+**Proposed amendment (2026-12-16, requested by the client team; needs product-owner acceptance):** allow a
+**single Hostinger VPS** as a production target alongside the AWS layout: the same three app images behind Caddy
+(Let's Encrypt), with Postgres 18, Redis 8 and MinIO running as containers on the same host
+(`infra/hostinger/`, guide `docs/DEPLOY_HOSTINGER.md`). Kept from D-05/D-06: the three database roles
+(`gym_owner` migrations only, `gym_app` with RLS, `gym_platform`), private bucket with presigned URLs only, email
+via Resend, no database/Redis port exposed to the internet. Trade-offs vs AWS: no managed point-in-time restore
+(nightly `pg_dump` + Hostinger weekly VPS backups instead; off-server copies are the operator's job), one host is a
+single point of failure, and secrets live in two mode-600 files on the server instead of Secrets Manager.
+
 ## D-07 Roles — Accepted
 
 Fixed roles with a code-defined permission matrix in v1: Super Admin, Platform Support (platform realm);
