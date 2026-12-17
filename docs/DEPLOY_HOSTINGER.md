@@ -23,6 +23,12 @@ Everything this guide uses is in the repo under [`infra/hostinger/`](../infra/ho
 | `backup.sh`                 | Database dump + uploaded files, with retention                           |
 | `tools.Dockerfile`          | One-off operations image (migrations, first platform admin, KPI rebuild) |
 | `postgres-init/10-roles.sh` | Creates the three database roles on first start                          |
+| `compose.nginx.yml`         | Shared VPS only: run behind the server's own nginx instead of Caddy      |
+| `nginx/zemmer.conf`         | Shared VPS only: the nginx site for the three host names                 |
+
+> **Server already runs nginx for other sites?** Follow the guide as written, but use
+> [Appendix C](#appendix-c-server-already-runs-nginx-shared-vps) instead of Caddy for HTTPS. Never stop
+> that nginx: the other sites would go down.
 
 > **Verified 2026-12-16:** this exact stack was built and run end to end from empty volumes (with
 > local stand-ins for the three host names), including a gym sign-up, a logo upload, a backup, a
@@ -142,6 +148,22 @@ docker compose version     # must print a version (v2 or newer)
 ```
 
 If `docker compose version` fails, install the plugin: `apt -y install docker-compose-plugin`.
+
+Check that **ports 80 and 443 are free**. Zemmer's Caddy must own them to get the HTTPS certificates:
+
+```bash
+ss -ltnp | grep -E ':(80|443)\s' || echo "80 and 443 are free"
+docker ps --format '{{.Names}}  {{.Ports}}'
+```
+
+If something is listening, find out what it serves before you touch it:
+
+- **A web server that serves other sites** (e.g. `nginx` with other projects in `/etc/nginx/conf.d/`):
+  **don't stop it.** Zemmer goes behind it: uncomment the `COMPOSE_FILE` line in `.env` (section
+  7.2), and after the first deploy (section 8) do
+  [Appendix C](#appendix-c-server-already-runs-nginx-shared-vps) before section 8.2.
+- **Something you don't need** (a default web server page, a container from an earlier Docker Manager
+  project): stop it. See the troubleshooting row "`failed to bind host port … :80`".
 
 ### 4.2 Add swap (protects the image builds)
 
@@ -303,6 +325,9 @@ MINIO_ROOT_PASSWORD=PASTE_FROM_7.1
 S3_BUCKET=zemmer-uploads
 S3_ACCESS_KEY_ID=zemmer-app
 S3_SECRET_ACCESS_KEY=PASTE_FROM_7.1
+
+# Only on a shared VPS whose own nginx serves other sites (Appendix C): remove the # below.
+# COMPOSE_FILE=compose.yml:compose.nginx.yml
 ```
 
 Save and exit nano: **Ctrl+O**, **Enter**, **Ctrl+X**.
@@ -466,7 +491,9 @@ package downloads; later releases reuse the build cache):
 3. Creates the private bucket and a storage key limited to that bucket (`minio-init`).
 4. Applies the database migrations as `gym_owner` (`prisma migrate deploy`): it ends with
    `All migrations have been successfully applied.`
-5. Starts `web`, `admin`, `worker` and `caddy` and waits until the apps are healthy.
+5. Starts `web`, `admin`, `worker` and `caddy` and waits until the apps are healthy. (Shared VPS with
+   `COMPOSE_FILE` set: no `caddy`; continue with
+   [Appendix C](#appendix-c-server-already-runs-nginx-shared-vps).)
 
 It ends with `docker compose ps`. Every service should be up and the apps `healthy`:
 
@@ -713,20 +740,21 @@ and return HTTP 503 when it is down. Platform console → **System health** show
 
 ## 13. Troubleshooting
 
-| Symptom                                                                               | Cause and fix                                                                                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Certificate error in the browser / caddy logs `challenge failed`                      | DNS doesn't point at the VPS, or 80/443 aren't open in the Hostinger firewall. Fix it, then `docker compose restart caddy`. On Cloudflare use "DNS only"                                                                                                  |
-| A page shows an error and the logs say `Invalid environment configuration`            | Each line names a bad setting in `app.env` or `.env`. Fix it, then `docker compose up -d web admin worker`                                                                                                                                                |
-| `RESEND_API_KEY: required when EMAIL_PROVIDER=resend`                                 | Put the Resend key in `app.env`, then `docker compose up -d web admin worker`                                                                                                                                                                             |
-| `release.sh` stops in `pnpm install` with `ERR_PNPM_META_FETCH_FAIL` / `fetch failed` | A network hiccup reaching the npm registry (pnpm checks every package). Nothing changed on the running site: run `release.sh` again                                                                                                                       |
-| Build killed / `exit code 137` during `release.sh`                                    | Out of memory: check that swap is on (`free -h`), or move to a bigger plan                                                                                                                                                                                |
-| `password authentication failed for user "gym_app"`                                   | A password in `.env` was changed after the database was created. Put the old value back (from your off-server copy), or set the new one in Postgres: `docker compose exec postgres psql -U postgres -c "ALTER ROLE gym_app PASSWORD '<value from .env>'"` |
-| Migrations fail                                                                       | `docker compose run --rm tools pnpm db:deploy` shows the error. Never "fix" it with `migrate reset`; restore a backup or write a forward migration                                                                                                        |
-| Logo upload fails in the browser                                                      | `curl -s -o /dev/null -w "%{http_code}" https://files.zemmer.in/minio/health/live` must print 200. Check the `files` DNS record, and `docker compose logs minio-init`                                                                                     |
-| Sign-in code emails don't arrive                                                      | Resend dashboard → Logs. Addresses on test domains (`example.com`, `.test`, …) are never sent by design                                                                                                                                                   |
-| `docker compose up -d --wait` (no service names) reports `minio-init exited (0)`      | Expected: `minio-init` is a one-shot job. Name the services (`… --wait web admin worker caddy`) as `release.sh` does                                                                                                                                      |
-| Visitor IPs in audit logs all look the same                                           | Something (e.g. Cloudflare proxy) sits in front of Caddy. Use "DNS only", or configure Caddy `trusted_proxies`                                                                                                                                            |
-| Disk full                                                                             | `docker image prune -f`, `docker builder prune -f`, lower `KEEP_DAYS`, move backups off the server                                                                                                                                                        |
+| Symptom                                                                                              | Cause and fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Certificate error in the browser / caddy logs `challenge failed`                                     | DNS doesn't point at the VPS, or 80/443 aren't open in the Hostinger firewall. Fix it, then `docker compose restart caddy`. On Cloudflare use "DNS only"                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `release.sh` ends with `failed to bind host port 0.0.0.0:80/tcp: address already in use` (or `:443`) | Another program holds the port. Find it: `sudo ss -ltnp \| grep -E ':(80\|443)\s'` and `docker ps --format '{{.Names}} {{.Ports}}'`. **If it is a web server that serves other sites, don't stop it:** follow [Appendix C](#appendix-c-server-already-runs-nginx-shared-vps). Only if nothing else needs it: `sudo systemctl stop nginx && sudo systemctl disable nginx` (or `apache2` / `caddy`), or for a leftover container `docker stop <name> && docker rm <name>`; then `docker compose up -d caddy`. Either way there is no need to re-run the build: it and the migrations already finished |
+| A page shows an error and the logs say `Invalid environment configuration`                           | Each line names a bad setting in `app.env` or `.env`. Fix it, then `docker compose up -d web admin worker`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `RESEND_API_KEY: required when EMAIL_PROVIDER=resend`                                                | Put the Resend key in `app.env`, then `docker compose up -d web admin worker`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `release.sh` stops in `pnpm install` with `ERR_PNPM_META_FETCH_FAIL` / `fetch failed`                | A network hiccup reaching the npm registry (pnpm checks every package). Nothing changed on the running site: run `release.sh` again                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Build killed / `exit code 137` during `release.sh`                                                   | Out of memory: check that swap is on (`free -h`), or move to a bigger plan                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `password authentication failed for user "gym_app"`                                                  | A password in `.env` was changed after the database was created. Put the old value back (from your off-server copy), or set the new one in Postgres: `docker compose exec postgres psql -U postgres -c "ALTER ROLE gym_app PASSWORD '<value from .env>'"`                                                                                                                                                                                                                                                                                                                                           |
+| Migrations fail                                                                                      | `docker compose run --rm tools pnpm db:deploy` shows the error. Never "fix" it with `migrate reset`; restore a backup or write a forward migration                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Logo upload fails in the browser                                                                     | `curl -s -o /dev/null -w "%{http_code}" https://files.zemmer.in/minio/health/live` must print 200. Check the `files` DNS record, and `docker compose logs minio-init`                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Sign-in code emails don't arrive                                                                     | Resend dashboard → Logs. Addresses on test domains (`example.com`, `.test`, …) are never sent by design                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `docker compose up -d --wait` (no service names) reports `minio-init exited (0)`                     | Expected: `minio-init` is a one-shot job. Name the services (`… --wait web admin worker caddy`) as `release.sh` does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Visitor IPs in audit logs all look the same                                                          | Something (e.g. Cloudflare proxy) sits in front of Caddy. Use "DNS only", or configure Caddy `trusted_proxies`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Disk full                                                                                            | `docker image prune -f`, `docker builder prune -f`, lower `KEEP_DAYS`, move backups off the server                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ---
 
@@ -768,6 +796,130 @@ four images from this monorepo and runs the migrations before the apps restart, 
 `compose up` from the Docker Manager does not do. Don't press **Delete** on the project there: it removes
 the containers.
 
+## Appendix C: Server already runs nginx (shared VPS)
+
+Use this when the VPS's own nginx already listens on 80/443 for other projects. Caddy is then switched
+off; the host's nginx serves the three Zemmer names and `certbot` gets their certificates. Zemmer's
+containers publish only on `127.0.0.1` (not reachable from the internet), on three ports nothing else
+uses:
+
+| Name                 | nginx proxies to | Container   |
+| -------------------- | ---------------- | ----------- |
+| `admin.zemmer.in`    | `127.0.0.1:3110` | web :3000   |
+| `platform.zemmer.in` | `127.0.0.1:3111` | admin :3001 |
+| `files.zemmer.in`    | `127.0.0.1:9110` | minio :9000 |
+
+Everything else in this guide stays the same (settings files, migrations, first platform admin,
+backups, releases). Run the commands from `infra/hostinger` in **your** copy of the repo (this guide
+writes `/opt/zemmer`; if you cloned somewhere else, e.g. `~/zemmer-monorepo`, use that path).
+
+### C.1 Switch Zemmer to nginx mode
+
+```bash
+cd /opt/zemmer/infra/hostinger
+git pull                      # brings compose.nginx.yml, nginx/zemmer.conf and the updated release.sh
+
+# 1. One setting: tells docker compose (and release.sh) to use the nginx override from now on.
+grep -q '^COMPOSE_FILE=' .env || echo 'COMPOSE_FILE=compose.yml:compose.nginx.yml' >> .env
+docker compose config --services     # caddy must NOT be in the list
+
+# 2. Remove the Caddy container left over from a failed start (harmless if there is none).
+docker rm -f zemmer-caddy-1 2>/dev/null || true
+
+# 3. The three local ports must be free (no output = free).
+ss -ltnp | grep -E ':(3110|3111|9110)\s'
+
+# 4. Start (or restart) the apps with their local ports.
+bash release.sh
+```
+
+If step 3 printed something, pick other ports: add `WEB_LOCAL_PORT=…`, `ADMIN_LOCAL_PORT=…` and
+`FILES_LOCAL_PORT=…` to `.env` and use the same numbers in `nginx/zemmer.conf`.
+
+With nothing changed in the code, `release.sh` reuses the build cache (a few minutes), finds no new
+migrations, and recreates the containers with their local ports. When it finishes, check that the apps
+answer locally:
+
+```bash
+curl -s http://127.0.0.1:3110/api/health; echo     # {"status":"ok",...}
+curl -s http://127.0.0.1:3111/api/health; echo     # {"status":"ok",...}
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:9110/minio/health/live    # 200
+docker compose ps                                  # web/admin/minio show 127.0.0.1:… ports; no caddy
+```
+
+### C.2 Add the nginx site
+
+```bash
+sudo cp nginx/zemmer.conf /etc/nginx/conf.d/zemmer.conf
+sudo nginx -t                     # must end with "test is successful"
+sudo systemctl reload nginx       # reload, not restart: the other sites stay up
+```
+
+If `nginx -t` fails, it names the file and line; fix it or `sudo rm /etc/nginx/conf.d/zemmer.conf`
+before reloading, so the other sites are never affected. If your nginx keeps its sites somewhere else
+(`sudo nginx -T | grep -n include` shows what it reads), put the file there instead.
+
+Quick test over plain HTTP (before certificates):
+
+```bash
+curl -s http://admin.zemmer.in/api/health; echo
+```
+
+**`502 Bad Gateway`** on a RHEL-family server (AlmaLinux, Rocky, CentOS; prompt like `[root@srv… ]#`)
+is usually SELinux stopping nginx from connecting to the local ports:
+
+```bash
+getenforce                                    # Enforcing?
+sudo setsebool -P httpd_can_network_connect 1
+```
+
+### C.3 HTTPS certificates with certbot
+
+Check if certbot is already there (it usually is when other sites on the server use HTTPS):
+
+```bash
+certbot --version
+```
+
+If not, install it: AlmaLinux/Rocky/CentOS `sudo dnf install -y epel-release && sudo dnf install -y certbot python3-certbot-nginx`;
+Ubuntu/Debian `sudo apt install -y certbot python3-certbot-nginx`. Then:
+
+```bash
+sudo certbot --nginx -d admin.zemmer.in -d platform.zemmer.in -d files.zemmer.in --redirect
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+certbot adds the HTTPS parts and the HTTP→HTTPS redirect to `/etc/nginx/conf.d/zemmer.conf` and renews
+the certificates on its own timer (`sudo certbot renew --dry-run` tests renewal). `ACME_EMAIL` in `.env`
+is not used in this mode, but leave it set (`compose.yml` needs it).
+
+### C.4 Check it, then carry on
+
+```bash
+curl -s https://admin.zemmer.in/api/health; echo
+curl -s https://platform.zemmer.in/api/health; echo
+curl -s -o /dev/null -w "%{http_code}\n" https://files.zemmer.in/minio/health/live    # 200
+curl -sI http://admin.zemmer.in | head -1                                             # 301 to https
+```
+
+Then continue with [8.2 Create your platform admin](#82-create-your-platform-admin) and the
+[8.3 smoke test](#83-smoke-test). The logo upload in 8.3 is what proves `files.zemmer.in` works through
+nginx.
+
+### C.5 What differs from the Caddy setup
+
+- **Releases:** unchanged: `bash infra/hostinger/release.sh`. It reads `COMPOSE_FILE` from `.env` and does not start Caddy.
+- **Certificates:** certbot renews them, not Caddy. The `zemmer_caddy-data` volume is unused.
+- **The live nginx file** now holds certbot's HTTPS lines. Don't copy `nginx/zemmer.conf` over it
+  again; edit `/etc/nginx/conf.d/zemmer.conf` itself (or copy, then run the certbot command again).
+- **Restricting `platform.zemmer.in` to your IPs:** the commented `allow`/`deny` lines in
+  `/etc/nginx/conf.d/zemmer.conf`, not the `Caddyfile`.
+- **Logs:** `/var/log/nginx/` for the proxy; `docker compose logs web admin worker` as before.
+- **Other projects on the same server** may publish databases or Redis on `0.0.0.0` (`docker ps`
+  shows `0.0.0.0:5434->5432` and the like). Docker's published ports bypass the server's own
+  firewall, so keep the **Hostinger firewall** (section 3) active with only 22, 80 and 443 open.
+  Zemmer's own Postgres, Redis and MinIO publish nothing to the internet.
+
 ---
 
 ## Verification record
@@ -777,29 +929,32 @@ compose project `zemmer-verify`, **empty volumes**, and `app/admin/files.zemmer.
 the real host names. A local-only override (not in the repo) swapped Let's Encrypt for Caddy's internal
 CA, let the apps skip TLS verification for that CA, and caught email in Mailpit instead of Resend.
 
-| Step                                                                        | Result                                                                                                                                                                                          |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `init-env.sh`; a second run                                                 | Files written, all secrets 64-hex; second run refused (exit 1)                                                                                                                                  |
-| Section 7 by hand: 7.1 generator, the two templates, 7.4 checks             | 11 secrets × 64 hex; `grep PASTE_` empty; `compose config` OK; web, admin and worker settings schemas accept the files in production mode (zemmer.in hosts); a leftover placeholder is rejected |
-| `docker compose config`                                                     | Valid; each app gets only its own database URL                                                                                                                                                  |
-| Image builds (web, admin, worker, tools)                                    | All built (web 19 min, admin 6, worker 3, tools 5; one earlier admin attempt failed on a local network outage and passed on retry)                                                              |
-| Postgres first start                                                        | `10-roles.sh` ran; `gym_owner`/`gym_app`/`gym_platform` not superuser, no BYPASSRLS; `gym` owned by `gym_owner`                                                                                 |
-| Redis                                                                       | Refuses unauthenticated clients; `maxmemory-policy noeviction`                                                                                                                                  |
-| `release.sh` (no tag)                                                       | Builds → data services → `minio-init` → "All migrations have been successfully applied." (25 migrations, as `gym_owner`) → all apps healthy, 1 min 30 s with warm cache                         |
-| Production guard                                                            | `PAYMENTS_FAKE_ENABLED=true` → `Invalid environment configuration … must not be enabled in production`                                                                                          |
-| `pnpm db:seed` in the tools container                                       | `Refusing to seed demo data: NODE_ENV is production.`                                                                                                                                           |
-| `pnpm platform:create-admin` (env-supplied)                                 | `Created Super Admin …`; database then had 1 platform user, **0 gyms**                                                                                                                          |
-| Health through Caddy                                                        | Both `/api/health` → `{"status":"ok",…}`; worker → redis ok, database ok; HTTP → 308 to HTTPS; `X-Frame-Options: DENY`, `nosniff` present                                                       |
-| Storage                                                                     | `files` host health 200; anonymous bucket listing 403; app key: other bucket / admin API → Access Denied, own bucket OK                                                                         |
-| Browser (Playwright): platform admin sign-in + emailed code → System health | Pass; all 15 queues `ok`, no failures                                                                                                                                                           |
-| Browser: gym owner sign-up → email code → onboarding                        | Pass                                                                                                                                                                                            |
-| Browser: logo upload → `files` host (CORS) → presigned GET                  | Pass (MinIO 204; image loads)                                                                                                                                                                   |
-| Member PWA manifest                                                         | 200                                                                                                                                                                                             |
-| `backup.sh`                                                                 | 620 KB dump (verified with `pg_restore --list`) + files archive containing the logo                                                                                                             |
-| Restore drill (11.3)                                                        | 6 s; counts and latest audit time identical; `gym_app` grants intact                                                                                                                            |
-| Real recovery (11.4) incl. files                                            | Database dropped and restored, files restored; all services healthy; restored logo present; full browser run passed again                                                                       |
-| `docker compose down` + `up` (no `-v`)                                      | All data kept; all services back                                                                                                                                                                |
+| Step                                                                        | Result                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `init-env.sh`; a second run                                                 | Files written, all secrets 64-hex; second run refused (exit 1)                                                                                                                                                                                                                                                            |
+| Section 7 by hand: 7.1 generator, the two templates, 7.4 checks             | 11 secrets × 64 hex; `grep PASTE_` empty; `compose config` OK; web, admin and worker settings schemas accept the files in production mode (zemmer.in hosts); a leftover placeholder is rejected                                                                                                                           |
+| `docker compose config`                                                     | Valid; each app gets only its own database URL                                                                                                                                                                                                                                                                            |
+| Image builds (web, admin, worker, tools)                                    | All built (web 19 min, admin 6, worker 3, tools 5; one earlier admin attempt failed on a local network outage and passed on retry)                                                                                                                                                                                        |
+| Postgres first start                                                        | `10-roles.sh` ran; `gym_owner`/`gym_app`/`gym_platform` not superuser, no BYPASSRLS; `gym` owned by `gym_owner`                                                                                                                                                                                                           |
+| Redis                                                                       | Refuses unauthenticated clients; `maxmemory-policy noeviction`                                                                                                                                                                                                                                                            |
+| `release.sh` (no tag)                                                       | Builds → data services → `minio-init` → "All migrations have been successfully applied." (25 migrations, as `gym_owner`) → all apps healthy, 1 min 30 s with warm cache                                                                                                                                                   |
+| Production guard                                                            | `PAYMENTS_FAKE_ENABLED=true` → `Invalid environment configuration … must not be enabled in production`                                                                                                                                                                                                                    |
+| `pnpm db:seed` in the tools container                                       | `Refusing to seed demo data: NODE_ENV is production.`                                                                                                                                                                                                                                                                     |
+| `pnpm platform:create-admin` (env-supplied)                                 | `Created Super Admin …`; database then had 1 platform user, **0 gyms**                                                                                                                                                                                                                                                    |
+| Health through Caddy                                                        | Both `/api/health` → `{"status":"ok",…}`; worker → redis ok, database ok; HTTP → 308 to HTTPS; `X-Frame-Options: DENY`, `nosniff` present                                                                                                                                                                                 |
+| Storage                                                                     | `files` host health 200; anonymous bucket listing 403; app key: other bucket / admin API → Access Denied, own bucket OK                                                                                                                                                                                                   |
+| Browser (Playwright): platform admin sign-in + emailed code → System health | Pass; all 15 queues `ok`, no failures                                                                                                                                                                                                                                                                                     |
+| Browser: gym owner sign-up → email code → onboarding                        | Pass                                                                                                                                                                                                                                                                                                                      |
+| Browser: logo upload → `files` host (CORS) → presigned GET                  | Pass (MinIO 204; image loads)                                                                                                                                                                                                                                                                                             |
+| Member PWA manifest                                                         | 200                                                                                                                                                                                                                                                                                                                       |
+| `backup.sh`                                                                 | 620 KB dump (verified with `pg_restore --list`) + files archive containing the logo                                                                                                                                                                                                                                       |
+| Restore drill (11.3)                                                        | 6 s; counts and latest audit time identical; `gym_app` grants intact                                                                                                                                                                                                                                                      |
+| Real recovery (11.4) incl. files                                            | Database dropped and restored, files restored; all services healthy; restored logo present; full browser run passed again                                                                                                                                                                                                 |
+| `docker compose down` + `up` (no `-v`)                                      | All data kept; all services back                                                                                                                                                                                                                                                                                          |
+| Appendix C (nginx mode), 2026-12-17, project `zemmer-ngx`                   | With `COMPOSE_FILE` set: services listed without caddy; ports only on `127.0.0.1` 3110/3111/9110; `nginx -t` on `nginx/zemmer.conf` successful; through nginx: MinIO health 200, presigned upload 204, presigned download 200, too-large upload 400, tampered link 403, CORS header for `https://admin.zemmer.in` present |
 
 **Only checkable on the real VPS:** Let's Encrypt issuance for the three zemmer.in names, the Hostinger
 firewall rules, real email through Resend, build time and memory on your plan, and Razorpay/Meta
-webhooks reaching the server.
+webhooks reaching the server. In nginx mode (Appendix C) also: certbot on the real host, SELinux, and the
+gym app and platform console signed in through the host's nginx (the nginx test above covered file
+storage only).

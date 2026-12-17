@@ -1,0 +1,33 @@
+# Shared VPS where the host's own nginx already owns ports 80/443 (other sites on the same server).
+# Guide: docs/DEPLOY_HOSTINGER.md → Appendix C.
+#
+# Turn it on by adding this line to infra/hostinger/.env (Compose reads it from there):
+#   COMPOSE_FILE=compose.yml:compose.nginx.yml
+#
+# Effect: Caddy is not started; web, admin and MinIO listen on 127.0.0.1 only (never on the public
+# interface), and the host nginx (infra/hostinger/nginx/zemmer.conf) terminates TLS and forwards to them.
+
+services:
+  caddy:
+    # Never started in this mode (release.sh skips services that are switched off).
+    profiles: ["caddy"]
+
+  web:
+    ports:
+      - "127.0.0.1:${WEB_LOCAL_PORT:-3110}:3000"
+    extra_hosts:
+      # The apps call file storage at https://FILES_HOST (the same URL browsers use). Send those
+      # calls to the host's nginx directly instead of out through the public IP.
+      - "${FILES_HOST}:host-gateway"
+
+  admin:
+    ports:
+      - "127.0.0.1:${ADMIN_LOCAL_PORT:-3111}:3001"
+
+  worker:
+    extra_hosts:
+      - "${FILES_HOST}:host-gateway"
+
+  minio:
+    ports:
+      - "127.0.0.1:${FILES_LOCAL_PORT:-9110}:9000"

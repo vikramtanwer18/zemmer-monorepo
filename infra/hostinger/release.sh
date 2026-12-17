@@ -37,7 +37,10 @@ echo "==> applying database migrations"
 docker compose run --rm tools pnpm db:deploy
 
 echo "==> starting applications"
-docker compose up -d --wait --remove-orphans web admin worker caddy
+apps="web admin worker"
+# Caddy only when it is switched on (not on a shared VPS behind the host's nginx: compose.nginx.yml).
+if docker compose config --services | grep -qx caddy; then apps="$apps caddy"; fi
+docker compose up -d --wait --remove-orphans $apps
 
 docker compose ps
 echo "released $rev"

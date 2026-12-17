@@ -3,7 +3,7 @@
 Update this file at the end of every session with **evidence** (commands you ran and their results).
 Never mark something complete that is mocked, partial, or untested.
 
-Last updated: 2026-12-16, Hostinger VPS deployment kit + guide verified locally (Claude Code). Before that 2026-11-23, sign-up by email code + new auth pages; sign-up email fix; Zemmer logo kit applied; email switched to Resend; public plans API added (Claude Code)
+Last updated: 2026-12-17, Hostinger shared-VPS (host nginx) mode added. 2026-12-16, Hostinger VPS deployment kit + guide verified locally (Claude Code). Before that 2026-11-23, sign-up by email code + new auth pages; sign-up email fix; Zemmer logo kit applied; email switched to Resend; public plans API added (Claude Code)
 
 ## Hostinger VPS deployment (2026-12-16) — prepared and verified locally, not yet deployed
 
@@ -25,6 +25,16 @@ Last updated: 2026-12-16, Hostinger VPS deployment kit + guide verified locally 
   network alias keeps app→MinIO calls inside Docker); Redis with a password; `.env` (infra) and `app.env` (apps)
   kept apart so app containers never get the superuser/owner/MinIO-root passwords; `.dockerignore` now excludes
   nested `.env` / `*.env` files.
+- **Shared-VPS mode (2026-12-17):** the target VPS already runs host nginx on 80/443 for other projects, so the
+  first real `release.sh` failed when Caddy tried to bind :80 (migrations and apps had already succeeded). Added
+  `infra/hostinger/compose.nginx.yml` (Caddy behind a profile; web/admin/minio published on `127.0.0.1`
+  3110/3111/9110; `FILES_HOST` → `host-gateway` for app→MinIO calls), `infra/hostinger/nginx/zemmer.conf` (three
+  HTTP server blocks, certbot adds HTTPS), `release.sh` starts Caddy only when it is enabled, `COMPOSE_FILE` line in
+  `.env.example`, guide Appendix C. Evidence (local, project `zemmer-ngx`, nginx:alpine): `config --services`
+  without caddy; ports bound to 127.0.0.1 only; `nginx -t` successful; through nginx MinIO health 200, presigned
+  POST 204 / GET 200, over-size 400, tampered 403, CORS header for `https://admin.zemmer.in`. **Not verified:**
+  web/admin sign-in through host nginx (Next.js server actions with forwarded Host), certbot and SELinux on the
+  real host.
 - **Note:** no Docker image build runs in CI; the first full builds were this verification. A pnpm 11
   supply-chain metadata check during `pnpm install` makes builds sensitive to npm-registry outages (one local
   attempt failed on a DNS outage; retry passed).
