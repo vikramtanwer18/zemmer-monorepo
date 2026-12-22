@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import {
   challengeDetail,
@@ -61,7 +62,7 @@ export default async function ChallengesPage({
     <>
       <PageHeader
         title="Engagement"
-        description="Attendance or workout challenges (never body weight). Each day counts once, so nobody is pushed to train twice a day."
+        description="Attendance or workout challenges (never body weight). Each day counts once. Start sends an in-app invite. Notify members only reaches members who have not received it yet."
       />
       <EngagementTabs current="/engagement/challenges" rewards />
       <Flash params={sp} />
@@ -75,12 +76,12 @@ export default async function ChallengesPage({
             key: "n",
             header: "Challenge",
             cell: (r) => (
-              <a
+              <Link
                 className="font-medium text-primary underline"
                 href={`/engagement/challenges?id=${r.id}`}
               >
                 {r.name}
-              </a>
+              </Link>
             ),
           },
           {
@@ -112,7 +113,10 @@ export default async function ChallengesPage({
             header: "",
             cell: (r) =>
               canEdit && (r.status === "DRAFT" || r.status === "ACTIVE") ? (
-                <form action={challengeStatusAction} className="flex gap-1">
+                <form
+                  action={challengeStatusAction}
+                  className="flex flex-wrap gap-1"
+                >
                   <input type="hidden" name="id" value={r.id} />
                   {r.status === "DRAFT" && (
                     <Button
@@ -122,6 +126,17 @@ export default async function ChallengesPage({
                       size="sm"
                     >
                       Start
+                    </Button>
+                  )}
+                  {r.status === "ACTIVE" && (
+                    <Button
+                      type="submit"
+                      name="status"
+                      value="NOTIFY"
+                      size="sm"
+                      variant="outline"
+                    >
+                      Notify members
                     </Button>
                   )}
                   {r.status === "ACTIVE" && (

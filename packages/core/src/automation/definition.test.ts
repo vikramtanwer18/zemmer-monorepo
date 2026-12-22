@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { visitDrop } from "../retention/rules";
 import {
+  conditionFieldsFor,
   definitionProblems,
   evaluateConditions,
+  exitsFor,
+  stepTypesFor,
   scanTriggerKey,
   workflowDefinitionSchema,
 } from "./definition";
@@ -105,6 +108,62 @@ describe("workflow definitions", () => {
     expect(scanTriggerKey("membership.expiring", A, 7)).toBe(
       `membership.expiring:${A}:7`,
     );
+  });
+});
+
+describe("what the builder offers per trigger", () => {
+  it("offers only conditions the engine has facts for", () => {
+    expect(conditionFieldsFor("membership.activated")).toEqual([
+      "branch",
+      "plan",
+      "amountMinor",
+      "segment",
+    ]);
+    expect(conditionFieldsFor("payment.overdue")).toEqual([
+      "branch",
+      "amountMinor",
+      "segment",
+    ]);
+    expect(conditionFieldsFor("lead.created")).toEqual([
+      "branch",
+      "leadSource",
+      "segment",
+    ]);
+    // A lead who buys: plan and price are known, and it is still a lead.
+    expect(conditionFieldsFor("lead.converted")).toEqual([
+      "branch",
+      "plan",
+      "amountMinor",
+      "leadSource",
+      "segment",
+    ]);
+    expect(conditionFieldsFor("class.booking_cancelled")).toEqual([
+      "branch",
+      "segment",
+    ]);
+  });
+
+  it("offers exits and steps that fit the subject", () => {
+    expect(exitsFor("membership.expiring")).toEqual([
+      "RENEWED",
+      "PAID",
+      "VISITED",
+    ]);
+    expect(exitsFor("trial.no_show")).toEqual(["CONTACTED", "LEAD_CLOSED"]);
+    expect(stepTypesFor("membership.expired")).not.toContain(
+      "update_lead_stage",
+    );
+    expect(stepTypesFor("membership.expired")).not.toContain("assign_staff");
+    expect(stepTypesFor("lead.created")).toContain("assign_staff");
+    // Whatever the builder offers is never flagged by the server-side check.
+    for (const type of ["membership.activated", "lead.created"] as const) {
+      const d = workflowDefinitionSchema.parse({
+        trigger: { type },
+        steps: [{ type: "owner_alert", message: "x" }],
+        exitWhen: exitsFor(type),
+      });
+      expect(definitionProblems(d), type).toEqual([]);
+    }
   });
 });
 

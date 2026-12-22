@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { isAppError } from "@gym/core/errors";
 import {
   listReportExports,
@@ -143,12 +144,12 @@ export default async function ReportPage({
             <PageHeader title="Reports" />
             <Alert tone="danger">{err.message}</Alert>
             <p className="mt-4 text-sm">
-              <a
+              <Link
                 className="text-primary hover:underline"
                 href={`/reports/${key}`}
               >
                 Reset the filters
-              </a>
+              </Link>
             </p>
           </>
         );
@@ -181,9 +182,12 @@ export default async function ReportPage({
     hideOnMobile: i > 2 && c.type !== "money",
     cell: (r) =>
       i === 0 && r._href ? (
-        <a href={r._href} className="font-medium text-primary hover:underline">
+        <Link
+          href={r._href}
+          className="font-medium text-primary hover:underline"
+        >
           {cellText(r[c.key], c.type, currency)}
-        </a>
+        </Link>
       ) : (
         cellText(r[c.key], c.type, currency)
       ),
@@ -196,9 +200,9 @@ export default async function ReportPage({
         description={`${report.description} ${branchName} · ${day(period.from)} – ${day(addDays(period.to, -1))}${report.kpis.previousPeriod ? ` · compared with ${day(report.kpis.previousPeriod.from)} – ${day(addDays(report.kpis.previousPeriod.to, -1))}` : ""}`}
       />
       <p className="-mt-4 mb-4 text-sm">
-        <a href="/reports" className="text-primary hover:underline">
+        <Link href="/reports" className="text-primary hover:underline">
           All reports
-        </a>
+        </Link>
       </p>
       <Flash params={sp} />
       <ScopeFilters
@@ -347,12 +351,12 @@ export default async function ReportPage({
                         {j.status === "RUNNING"
                           ? `Working… ${j.progress}%`
                           : "Queued…"}{" "}
-                        <a
+                        <Link
                           href={qs({})}
                           className="text-primary hover:underline"
                         >
                           Refresh
-                        </a>
+                        </Link>
                       </span>
                     )}
                   </li>

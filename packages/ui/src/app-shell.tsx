@@ -1,4 +1,6 @@
 "use client";
+import { RouterLink } from "./router-link";
+import { ToastProvider } from "./overlays";
 
 import {
   BarChart3,
@@ -82,7 +84,7 @@ export type AppShellProps = {
   /** Small label under the brand, e.g. the tenant name. */
   subtitle?: string;
   nav: NavItem[];
-  /** The current path, from the server (keeps this component free of router hooks). */
+  /** Current page path, updated by the host router. */
   currentPath: string;
   /** Header slots: tenant/branch switchers, profile menu, … */
   headerStart?: ReactNode;
@@ -141,7 +143,7 @@ export function AppShell({
         const Icon = NAV_ICONS[item.icon];
         const active = isActive(currentPath, item.href);
         return (
-          <a
+          <RouterLink
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
@@ -155,7 +157,7 @@ export function AppShell({
           >
             <Icon aria-hidden="true" className="size-4 shrink-0" />
             <span className="truncate">{item.label}</span>
-          </a>
+          </RouterLink>
         );
       })}
     </nav>
@@ -172,79 +174,84 @@ export function AppShell({
   );
 
   return (
-    <div className="min-h-dvh">
-      {!embedded && (
-        <a
-          href="#main"
-          className="sr-only rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50"
-        >
-          Skip to content
-        </a>
-      )}
-
-      <aside
-        ref={sidebarRef}
-        className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-border bg-surface lg:flex"
-      >
-        {brandBlock}
-        {navList}
-      </aside>
-
-      {open && (
-        <div
-          className="fixed inset-0 z-40 lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menu"
-        >
-          <button
-            type="button"
-            aria-label="Close menu"
-            className="absolute inset-0 bg-foreground/40"
-            onClick={() => setOpen(false)}
-          />
-          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col bg-surface shadow-lg">
-            <div className="flex shrink-0 items-center justify-between pr-3">
-              {brandBlock}
-              <button
-                type="button"
-                aria-label="Close menu"
-                onClick={() => setOpen(false)}
-                className="rounded-md p-2 hover:bg-background"
-              >
-                <X aria-hidden="true" className="size-5" />
-              </button>
-            </div>
-            {navList}
-          </div>
-        </div>
-      )}
-
-      <div className="flex min-h-dvh flex-col lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-surface px-3 sm:px-6">
-          <button
-            type="button"
-            aria-label="Open menu"
-            aria-expanded={open}
-            onClick={() => setOpen(true)}
-            className="rounded-md p-2 hover:bg-background lg:hidden"
+    <ToastProvider>
+      <div className="min-h-dvh">
+        {!embedded && (
+          <a
+            href="#main"
+            className="sr-only rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50"
           >
-            <Menu aria-hidden="true" className="size-5" />
-          </button>
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            {headerStart}
-          </div>
-          <div className="flex items-center gap-2">{headerEnd}</div>
-        </header>
-        {banner}
-        {embedded ? (
-          <div className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</div>
-        ) : (
-          <main id="main" className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-            {children}
-          </main>
+            Skip to content
+          </a>
         )}
+
+        <aside
+          ref={sidebarRef}
+          className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-border bg-surface lg:flex"
+        >
+          {brandBlock}
+          {navList}
+        </aside>
+
+        {open && (
+          <div
+            className="fixed inset-0 z-40 lg:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu"
+          >
+            <button
+              type="button"
+              aria-label="Close menu"
+              className="absolute inset-0 bg-foreground/40"
+              onClick={() => setOpen(false)}
+            />
+            <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col bg-surface shadow-lg">
+              <div className="flex shrink-0 items-center justify-between pr-3">
+                {brandBlock}
+                <button
+                  type="button"
+                  aria-label="Close menu"
+                  onClick={() => setOpen(false)}
+                  className="rounded-md p-2 hover:bg-background"
+                >
+                  <X aria-hidden="true" className="size-5" />
+                </button>
+              </div>
+              {navList}
+            </div>
+          </div>
+        )}
+
+        <div className="flex min-h-dvh flex-col lg:pl-64">
+          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-surface px-3 sm:px-6">
+            <button
+              type="button"
+              aria-label="Open menu"
+              aria-expanded={open}
+              onClick={() => setOpen(true)}
+              className="rounded-md p-2 hover:bg-background lg:hidden"
+            >
+              <Menu aria-hidden="true" className="size-5" />
+            </button>
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              {headerStart}
+            </div>
+            <div className="flex items-center gap-2">{headerEnd}</div>
+          </header>
+          {banner}
+          {embedded ? (
+            <div className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</div>
+          ) : (
+            <main
+              id="main"
+              className="dashboard-content min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8"
+            >
+              {children}
+            </main>
+          )}
+        </div>
       </div>
-    </div>
+    </ToastProvider>
   );
 }

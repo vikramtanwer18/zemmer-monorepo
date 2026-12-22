@@ -1,3 +1,4 @@
+import FilterForm from "next/form";
 import { suggestVariableMap, VARIABLE_SOURCES } from "@gym/core/messaging";
 import { Button } from "@gym/ui";
 import { sendTemplateAction } from "@/app/(staff)/(app)/inbox/actions";
@@ -42,7 +43,7 @@ export function TemplateSender({
     );
   return (
     <div className="flex flex-col gap-2">
-      <form method="get" className="flex flex-wrap items-center gap-2">
+      <FilterForm action="" className="flex items-center gap-2">
         {Object.entries(extraParams).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
         ))}
@@ -50,7 +51,8 @@ export function TemplateSender({
           name="template"
           aria-label="Template"
           defaultValue={chosen?.id ?? ""}
-          className="h-9 rounded-md border border-border bg-surface px-2 text-sm"
+          // min-w-0: long template names must not push the card wider than a phone screen.
+          className="h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2 text-sm"
         >
           <option value="">Choose a template…</option>
           {templates.map((t) => (
@@ -59,10 +61,10 @@ export function TemplateSender({
             </option>
           ))}
         </select>
-        <Button type="submit" variant="outline" size="sm">
+        <Button type="submit" variant="outline" size="sm" className="shrink-0">
           Next
         </Button>
-      </form>
+      </FilterForm>
       {chosen && (
         <form action={sendTemplateAction} className="flex flex-col gap-2">
           <input type="hidden" name="templateId" value={chosen.id} />
@@ -82,12 +84,12 @@ export function TemplateSender({
             const s = suggested[v];
             return (
               <label key={v} className="flex items-center gap-2 text-sm">
-                <code className="w-24 text-xs">{`{{${v}}}`}</code>
+                <code className="w-24 shrink-0 truncate text-xs">{`{{${v}}}`}</code>
                 <select
                   name={`var_${v}`}
                   required
                   defaultValue={s && "source" in s ? s.source : "first_name"}
-                  className="h-9 flex-1 rounded-md border border-border bg-surface px-2"
+                  className="h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2"
                 >
                   {Object.entries(VARIABLE_SOURCES).map(([k, label]) => (
                     <option key={k} value={k}>

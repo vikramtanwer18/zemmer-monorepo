@@ -1,3 +1,4 @@
+import FilterForm from "next/form";
 import { hasPermission } from "@gym/core/authz";
 import { pipelineBoard } from "@gym/core/crm";
 import { LinkButton, PageHeader } from "@gym/ui";
@@ -43,8 +44,8 @@ export default async function BoardPage({
       />
       <LeadsTabs current="/leads/board" />
       <Flash params={sp} />
-      <form
-        method="get"
+      <FilterForm
+        action=""
         className="mb-3 flex flex-wrap items-end gap-2 text-sm"
       >
         <label className="flex items-center gap-2">
@@ -78,7 +79,7 @@ export default async function BoardPage({
         >
           Show
         </button>
-      </form>
+      </FilterForm>
       <Board
         columns={columns.map((c) => ({
           ...c,

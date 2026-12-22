@@ -7,6 +7,7 @@ import { inStaffFitness } from "../fitness/access";
 import type { MemberContext } from "../members/self";
 import { notify } from "../notifications";
 import { guard, inTenant, nowOf, type CoreDeps } from "../tenancy/deps";
+import { addDays, startOfDayUtc } from "../time/dates";
 import { parseInput } from "../validation";
 
 // --- trainer feedback (fitness data: trainer of the member or view_all) ---------------------------
@@ -201,7 +202,7 @@ export async function publishAnnouncement(
         branchId: input.audience === "BRANCH" ? input.branchId! : null,
         planId: input.audience === "PLAN" ? input.planId! : null,
         expiresAt: input.expiresAt
-          ? new Date(`${input.expiresAt}T23:59:59Z`)
+          ? startOfDayUtc(addDays(input.expiresAt, 1), ctx.timezone)
           : null,
         createdById: ctx.userId,
       },
@@ -211,8 +212,9 @@ export async function publishAnnouncement(
       select: { userId: true },
       take: 10_000,
     });
-    for (const m of members)
-      await notify(tx, ctx.tenantId, {
+    let notified = 0;
+    for (const m of members) {
+      const result = await notify(tx, ctx.tenantId, {
         templateKey: "engagement.announcement",
         recipient: { userId: m.userId },
         channels: ["IN_APP"],
@@ -224,17 +226,19 @@ export async function publishAnnouncement(
         link: "/m/feed",
         dedupeKey: `announcement:${row.id}:${m.userId}`,
       });
+      if (result.inApp === "QUEUED") notified++;
+    }
     await tx.gymAnnouncement.update({
       where: { id: row.id },
-      data: { notified: members.length },
+      data: { notified },
     });
     await recordAudit(tx, ctx, {
       action: "announcement.published",
       entityType: "GymAnnouncement",
       entityId: row.id,
-      meta: { audience: input.audience, notified: members.length },
+      meta: { audience: input.audience, notified },
     });
-    return { id: row.id, notified: members.length };
+    return { id: row.id, notified };
   });
 }
 

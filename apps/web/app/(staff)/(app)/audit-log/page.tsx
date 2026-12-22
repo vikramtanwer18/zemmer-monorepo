@@ -1,3 +1,4 @@
+import FilterForm from "next/form";
 import { listAuditLogs } from "@gym/core/audit";
 import { hasPermission } from "@gym/core/authz";
 import { Badge, DataTable, EmptyState, PageHeader, Pagination } from "@gym/ui";
@@ -30,7 +31,7 @@ export default async function AuditLogPage({
         title="Audit log"
         description="Sensitive changes in this gym, newest first."
       />
-      <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
+      <FilterForm action="" className="mb-4 flex flex-wrap items-end gap-2">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="action-filter" className="text-sm font-medium">
             Action
@@ -55,7 +56,7 @@ export default async function AuditLogPage({
         >
           Filter
         </button>
-      </form>
+      </FilterForm>
       <DataTable
         caption="Audit log"
         rows={log.rows}

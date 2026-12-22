@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { billingOverview } from "@gym/core/saas-billing";
 import {
   Badge,
@@ -90,12 +91,12 @@ export default async function BillingPage({
             key: "tenant",
             header: "Gym",
             cell: (s) => (
-              <a
+              <Link
                 className="font-medium text-primary underline"
                 href={`/tenants/${s.tenant.id}`}
               >
                 {s.tenant.displayName}
-              </a>
+              </Link>
             ),
           },
           {

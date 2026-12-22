@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Badge, Button } from "@gym/ui";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useRef, useState } from "react";
@@ -203,12 +204,12 @@ export function MemberTable({
                 aria-sort={ariaSort("name")}
                 className="px-4 py-3 font-medium"
               >
-                <a
+                <Link
                   href={sortHref.name}
                   className="inline-flex items-center gap-1 hover:text-foreground"
                 >
                   Member {sortIcon("name")}
-                </a>
+                </Link>
               </th>
               <th scope="col" className="px-4 py-3 font-medium">
                 Membership
@@ -224,12 +225,12 @@ export function MemberTable({
                 aria-sort={ariaSort("joinedAt")}
                 className="hidden px-4 py-3 font-medium sm:table-cell"
               >
-                <a
+                <Link
                   href={sortHref.joinedAt}
                   className="inline-flex items-center gap-1 hover:text-foreground"
                 >
                   Joined {sortIcon("joinedAt")}
-                </a>
+                </Link>
               </th>
             </tr>
           </thead>
@@ -248,12 +249,12 @@ export function MemberTable({
                   </td>
                 )}
                 <td className="px-4 py-3">
-                  <a
+                  <Link
                     href={`/members/${r.id}`}
                     className="font-medium text-primary underline"
                   >
                     {r.name}
-                  </a>
+                  </Link>
                   <div className="text-xs text-muted">
                     {r.code} · {r.contact}
                   </div>

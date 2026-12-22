@@ -146,7 +146,7 @@ export function Drawer({
 type ToastTone = "success" | "danger" | "info";
 type ToastItem = { id: number; tone: ToastTone; message: string };
 
-const ToastContext = createContext<
+export const ToastContext = createContext<
   ((message: string, tone?: ToastTone) => void) | null
 >(null);
 
@@ -174,7 +174,10 @@ export function ToastProvider({
     (message: string, tone: ToastTone = "success") => {
       const id = nextId.current++;
       setToasts((t) => [...t.slice(-3), { id, tone, message }]);
-      setTimeout(() => dismiss(id), durationMs);
+      setTimeout(
+        () => dismiss(id),
+        tone === "danger" ? durationMs * 2 : durationMs,
+      );
     },
     [dismiss, durationMs],
   );
@@ -183,7 +186,7 @@ export function ToastProvider({
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4 sm:items-end sm:px-6"
+        className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+1rem)] z-[100] flex flex-col items-center gap-2 px-4 sm:items-end sm:px-6"
       >
         {toasts.map((toast) => {
           const Icon = TOAST_ICONS[toast.tone];
@@ -191,7 +194,8 @@ export function ToastProvider({
             <div
               key={toast.id}
               role={toast.tone === "danger" ? "alert" : "status"}
-              className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-md border border-border bg-surface px-4 py-3 text-sm shadow-lg"
+              data-toast={toast.tone}
+              className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-border border-l-4 bg-surface px-4 py-3 text-sm shadow-lg data-[toast=success]:border-l-success data-[toast=danger]:border-l-danger data-[toast=info]:border-l-info"
             >
               <Icon
                 aria-hidden="true"
@@ -202,12 +206,14 @@ export function ToastProvider({
                   toast.tone === "info" && "text-info",
                 )}
               />
-              <p className="flex-1 text-foreground">{toast.message}</p>
+              <p className="max-h-[40dvh] min-w-0 flex-1 self-center overflow-auto whitespace-pre-line [overflow-wrap:anywhere] text-foreground">
+                {toast.message}
+              </p>
               <button
                 type="button"
                 aria-label="Dismiss"
                 onClick={() => dismiss(toast.id)}
-                className="rounded p-0.5 hover:bg-background"
+                className="-my-1 -mr-2 rounded-md p-2 hover:bg-background"
               >
                 <X aria-hidden="true" className="size-4" />
               </button>

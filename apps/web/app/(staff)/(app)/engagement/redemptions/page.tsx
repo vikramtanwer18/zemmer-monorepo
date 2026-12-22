@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listRedemptions } from "@gym/core/engagement";
 import { Button, DataTable, EmptyState, PageHeader, Tabs } from "@gym/ui";
@@ -67,7 +68,7 @@ export default async function RedemptionsPage({
             key: "m",
             header: "Member",
             cell: (r) => (
-              <a
+              <Link
                 className="text-primary underline"
                 href={`/members/${r.member.id}`}
               >
@@ -75,7 +76,7 @@ export default async function RedemptionsPage({
                   .filter(Boolean)
                   .join(" ")}{" "}
                 ({r.member.memberCode})
-              </a>
+              </Link>
             ),
           },
           {

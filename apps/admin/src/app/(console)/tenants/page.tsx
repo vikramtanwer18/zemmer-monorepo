@@ -1,3 +1,5 @@
+import FilterForm from "next/form";
+import Link from "next/link";
 import { listTenants } from "@gym/core/platform";
 import {
   Badge,
@@ -51,7 +53,7 @@ export default async function TenantsPage({
           )
         }
       />
-      <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
+      <FilterForm action="" className="mb-4 flex flex-wrap items-end gap-2">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="q" className="text-sm font-medium">
             Search
@@ -88,7 +90,7 @@ export default async function TenantsPage({
         >
           Filter
         </button>
-      </form>
+      </FilterForm>
       <DataTable
         caption="Tenants"
         rows={result.rows}
@@ -100,12 +102,12 @@ export default async function TenantsPage({
             header: "Tenant",
             cell: (t) => (
               <div className="flex flex-col">
-                <a
+                <Link
                   className="font-medium text-primary underline"
                   href={`/tenants/${t.id}`}
                 >
                   {t.displayName}
-                </a>
+                </Link>
                 <span className="text-xs text-muted">{t.slug}</span>
               </div>
             ),

@@ -38,8 +38,8 @@ export default async function ClassSetupPage() {
     <>
       <PageHeader title="Rooms & categories" />
       <ClassesTabs current="/classes/setup" />
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <Card className="flex min-w-0 flex-col gap-4">
           <CardTitle>Categories</CardTitle>
           {categories.length === 0 ? (
             <p className="text-sm text-muted">
@@ -67,7 +67,7 @@ export default async function ClassSetupPage() {
             <ActionForm
               action={createCategoryAction}
               resetOnSuccess
-              className="flex flex-wrap items-end gap-3"
+              className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-3 max-[420px]:grid-cols-[auto_1fr] max-[420px]:[&>[data-field]]:col-span-full"
             >
               <FormField label="New category" name="name" required />
               <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -83,7 +83,7 @@ export default async function ClassSetupPage() {
             </ActionForm>
           )}
         </Card>
-        <Card className="flex flex-col gap-4">
+        <Card className="flex min-w-0 flex-col gap-4">
           <CardTitle>Rooms</CardTitle>
           {rooms.length === 0 ? (
             <p className="text-sm text-muted">
@@ -106,7 +106,7 @@ export default async function ClassSetupPage() {
             <ActionForm
               action={createRoomAction}
               resetOnSuccess
-              className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end"
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end"
             >
               <FormField label="Room name" name="name" required />
               <SelectField

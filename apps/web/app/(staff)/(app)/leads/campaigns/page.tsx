@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { CAMPAIGN_CHANNELS, listCampaigns } from "@gym/core/crm";
 import { fromDbDate } from "@gym/core/time/dates";
@@ -91,12 +92,12 @@ export default async function CampaignsPage({
             key: "leads",
             header: "Leads",
             cell: (c) => (
-              <a
+              <Link
                 className="text-primary underline"
                 href={`/leads?status=ALL&campaignId=${c.id}`}
               >
                 {c.leads}
-              </a>
+              </Link>
             ),
           },
           {

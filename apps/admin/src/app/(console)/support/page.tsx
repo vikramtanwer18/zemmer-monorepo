@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { listMySupportSessions } from "@gym/core/platform";
-import { Alert, Badge, DataTable, EmptyState, PageHeader } from "@gym/ui";
+import { Feedback, Badge, DataTable, EmptyState, PageHeader } from "@gym/ui";
 import type { Metadata } from "next";
 import { services } from "@/lib/services";
 import { requireAdmin } from "@/lib/session";
@@ -24,14 +25,14 @@ export default async function SupportPage({
         description="Open one from a tenant's page. They end on their own after the time you chose."
       />
       {typeof sp.notice === "string" && (
-        <Alert tone="success" className="mb-4">
+        <Feedback tone="success" className="mb-4">
           {sp.notice}
-        </Alert>
+        </Feedback>
       )}
       {typeof sp.error === "string" && (
-        <Alert tone="danger" className="mb-4">
+        <Feedback tone="danger" className="mb-4">
           {sp.error}
-        </Alert>
+        </Feedback>
       )}
       <DataTable
         caption="My support sessions"
@@ -45,12 +46,12 @@ export default async function SupportPage({
             cell: (s) => {
               const live = !s.endedAt && s.expiresAt > now;
               return live ? (
-                <a
+                <Link
                   className="font-medium text-primary underline"
                   href={`/support/${s.id}`}
                 >
                   {s.tenant.displayName}
-                </a>
+                </Link>
               ) : (
                 s.tenant.displayName
               );

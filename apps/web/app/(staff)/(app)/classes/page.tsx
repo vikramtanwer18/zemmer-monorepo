@@ -1,3 +1,5 @@
+import Link from "next/link";
+import FilterForm from "next/form";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listClassSessions } from "@gym/core/classes";
 import { addDays, isoWeekday, todayIn } from "@gym/core/time/dates";
@@ -69,25 +71,25 @@ export default async function ClassesPage({
       <Flash params={sp} />
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <a
+          <Link
             className="rounded-md border border-border bg-surface px-3 py-1.5"
             href={link(addDays(from, -days))}
           >
             ← {view === "week" ? "Previous week" : "Previous day"}
-          </a>
-          <a
+          </Link>
+          <Link
             className="rounded-md border border-border bg-surface px-3 py-1.5"
             href={link(today)}
           >
             Today
-          </a>
-          <a
+          </Link>
+          <Link
             className="rounded-md border border-border bg-surface px-3 py-1.5"
             href={link(addDays(from, days))}
           >
             {view === "week" ? "Next week" : "Next day"} →
-          </a>
-          <a
+          </Link>
+          <Link
             className="rounded-md px-3 py-1.5 text-primary underline"
             href={link(
               view === "week" ? today : from,
@@ -95,9 +97,9 @@ export default async function ClassesPage({
             )}
           >
             {view === "week" ? "Day view" : "Week view"}
-          </a>
+          </Link>
         </div>
-        <form method="get" className="flex items-end gap-2">
+        <FilterForm action="" className="flex items-end gap-2">
           <input type="hidden" name="from" value={from} />
           <input type="hidden" name="view" value={view} />
           <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -121,7 +123,7 @@ export default async function ClassesPage({
           >
             Show
           </button>
-        </form>
+        </FilterForm>
       </div>
       {data.sessions.length === 0 ? (
         <EmptyState
@@ -162,7 +164,7 @@ export default async function ClassesPage({
                   <p className="px-1 text-xs text-muted">—</p>
                 )}
                 {items.map((s) => (
-                  <a
+                  <Link
                     key={s.id}
                     href={`/classes/${s.id}`}
                     className={`flex flex-col gap-0.5 rounded-md border-l-4 bg-surface p-2 text-sm shadow-sm hover:bg-background ${s.status === "CANCELLED" ? "opacity-60" : ""}`}
@@ -183,7 +185,7 @@ export default async function ClassesPage({
                     {s.conflictNote && s.status === "SCHEDULED" && (
                       <Badge tone="warning">Check</Badge>
                     )}
-                  </a>
+                  </Link>
                 ))}
               </section>
             );

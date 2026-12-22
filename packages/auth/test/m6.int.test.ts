@@ -1,5 +1,6 @@
 import {
   AUTOMATION_EVENT_HANDLER,
+  automationEditorOptions,
   decideApproval,
   dryRunWorkflow,
   getWorkflow,
@@ -10,6 +11,7 @@ import {
   saveWorkflow,
   setWorkflowEnabled,
   startExecutionsTx,
+  workflowDefinitionSchema,
 } from "@gym/core/automation";
 import type { AuthContext } from "@gym/core/authz";
 import { recordPayment } from "@gym/core/billing";
@@ -493,6 +495,12 @@ describe("webhook intake", () => {
     const conv = await withTenant(app, A.tenantId, (tx) =>
       tx.conversation.findFirstOrThrow({ where: { phone: "+919000000002" } }),
     );
+    // An empty reply box reaches the server as no field at all: a readable message, not a type error.
+    const empty = await expectCode(
+      replyToConversation(deps, A.ctx, conv.id, {}),
+      "VALIDATION_FAILED",
+    );
+    expect(empty?.fields?.body).toEqual(["Type a message."]);
     await replyToConversation(deps, A.ctx, conv.id, {
       body: "Hi! How can we help?",
     });
@@ -835,6 +843,22 @@ describe("campaigns", () => {
     });
     expect(est.preview).toContain("Aqua");
     await testSendCampaign(deps, A.ctx, campaign.id, { phones: "9876500001" });
+    // Typed like the placeholder ("98765 43210"): the space is inside one number, not a separator.
+    const spaced = await testSendCampaign(deps, A.ctx, campaign.id, {
+      phones: "98765 00002, +91 98765-00003\n9876500004",
+    });
+    expect(spaced.ids).toHaveLength(3);
+    const spacedTo = await withTenant(app, A.tenantId, (tx) =>
+      tx.outboundMessage.findMany({
+        where: { id: { in: spaced.ids } },
+        select: { toPhone: true },
+      }),
+    );
+    expect(spacedTo.map((m) => m.toPhone).sort()).toEqual([
+      "+919876500002",
+      "+919876500003",
+      "+919876500004",
+    ]);
     const later = new Date(Date.now() + 2 * 3600_000);
     await launchCampaign(deps, A.ctx, campaign.id, {
       scheduledAt:
@@ -1166,6 +1190,61 @@ describe("automation engine", () => {
     await expectCode(
       decideApproval(deps, A.ctx, exec.id, { approve: true }),
       "CONFLICT",
+    );
+  });
+
+  it("the builder's pick lists: this gym's names only; a template used before is found by name", async () => {
+    const a = await automationEditorOptions(deps, A.ctx);
+    const b = await automationEditorOptions(deps, B.ctx);
+    expect(a.plans.map((p) => p.id)).toContain(plan.id);
+    expect(a.branches.map((x) => x.id)).toContain(A.branchId);
+    expect(a.templates.map((t) => t.name)).toContain("we_miss_you");
+    expect(a.templates.find((t) => t.name === "new_batch_launch")).toBe(
+      undefined,
+    ); // pending at Meta: can't be picked
+    expect(
+      a.templates.find((t) => t.name === "membership_renewal_reminder")
+        ?.bodyText,
+    ).toBeTruthy();
+    expect(b.plans.map((p) => p.id)).not.toContain(plan.id);
+    expect(b.branches.map((x) => x.id)).not.toContain(A.branchId);
+    const aIds = new Set(a.templates.map((t) => t.id));
+    expect(b.templates.some((t) => aIds.has(t.id))).toBe(false);
+
+    // A workflow refers to a template that's no longer approved on the number (as after a
+    // reconnect) and to another gym's template: the first is named, the second stays unknown.
+    const old = await tpl(A, "we_miss_you");
+    const theirs = await tpl(B, "festive_offer");
+    await withTenant(app, A.tenantId, (tx) =>
+      tx.messageTemplate.update({
+        where: { id: old.id },
+        data: { status: "PAUSED" },
+      }),
+    );
+    try {
+      const definition = workflowDefinitionSchema.parse({
+        trigger: { type: "membership.activated" },
+        steps: [
+          { type: "send_template", templateId: old.id },
+          { type: "send_template", templateId: theirs.id },
+        ],
+      });
+      const o = await automationEditorOptions(deps, A.ctx, definition);
+      expect(o.templates.map((t) => t.id)).not.toContain(old.id);
+      expect(o.previousTemplates).toEqual([
+        { id: old.id, name: "we_miss_you", language: "en" },
+      ]);
+    } finally {
+      await withTenant(app, A.tenantId, (tx) =>
+        tx.messageTemplate.update({
+          where: { id: old.id },
+          data: { status: "APPROVED" },
+        }),
+      );
+    }
+    await expectCode(
+      automationEditorOptions(deps, await addStaff(A, "RECEPTIONIST")),
+      "FORBIDDEN",
     );
   });
 

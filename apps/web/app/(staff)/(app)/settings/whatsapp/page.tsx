@@ -1,3 +1,5 @@
+import Link from "next/link";
+import FilterForm from "next/form";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import {
   embeddedSignupAvailability,
@@ -91,9 +93,13 @@ export default async function WhatsAppSettingsPage({
             <>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <Badge
-                  tone={account.status === "ACTIVE" ? "success" : "danger"}
+                  tone={
+                    account.status === "ACTIVE" && !account.lastError
+                      ? "success"
+                      : "danger"
+                  }
                 >
-                  {account.status === "ACTIVE"
+                  {account.status === "ACTIVE" && !account.lastError
                     ? "Connected"
                     : "Needs attention"}
                 </Badge>
@@ -204,12 +210,12 @@ export default async function WhatsAppSettingsPage({
               Not connected. Each gym uses its own WhatsApp Business Account, so
               messages come from your number and Meta bills your account. Follow
               the{" "}
-              <a
+              <Link
                 className="text-primary underline"
                 href="/settings/whatsapp/guide"
               >
                 setup guide
-              </a>
+              </Link>
               .
             </p>
           )}
@@ -428,7 +434,7 @@ export default async function WhatsAppSettingsPage({
                       </span>
                     </span>
                     {canEdit && account && (
-                      <form method="get" className="flex items-center gap-2">
+                      <FilterForm action="" className="flex items-center gap-2">
                         <input type="hidden" name="map" value={n.key} />
                         <select
                           name="template"
@@ -448,7 +454,7 @@ export default async function WhatsAppSettingsPage({
                         <Button type="submit" size="sm" variant="outline">
                           Set up
                         </Button>
-                      </form>
+                      </FilterForm>
                     )}
                   </div>
                   {mapKey === n.key && mapTemplate && (

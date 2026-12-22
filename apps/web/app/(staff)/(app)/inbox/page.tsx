@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { listConversations } from "@gym/core/messaging";
 import {
@@ -10,6 +11,7 @@ import {
 } from "@gym/ui";
 import type { Metadata } from "next";
 import { Flash } from "@/components/flash";
+import { LiveRefresh } from "@/components/live-refresh";
 import { NoAccess } from "@/components/no-access";
 import { orUpgrade, UpgradeNotice } from "@/components/upgrade-notice";
 import { when } from "@/lib/format";
@@ -62,6 +64,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
         ]}
       />
       <Flash params={sp} />
+      <LiveRefresh />
       <DataTable
         caption="Conversations"
         rows={data.rows}
@@ -77,7 +80,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
             key: "who",
             header: "Contact",
             cell: (r) => (
-              <a href={`/inbox/${r.id}`} className="flex flex-col">
+              <Link href={`/inbox/${r.id}`} className="flex flex-col">
                 <span className="font-medium text-primary underline">
                   {r.name}
                 </span>
@@ -89,7 +92,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
                       : "Not matched"}{" "}
                   · {r.phone}
                 </span>
-              </a>
+              </Link>
             ),
           },
           {

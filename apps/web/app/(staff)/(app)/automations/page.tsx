@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { listWorkflows, workflowLibrary } from "@gym/core/automation";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import {
@@ -64,12 +65,12 @@ export default async function AutomationsPage({
             key: "name",
             header: "Workflow",
             cell: (r) => (
-              <a href={`/automations/${r.id}`} className="flex flex-col">
+              <Link href={`/automations/${r.id}`} className="flex flex-col">
                 <span className="font-medium text-primary underline">
                   {r.name}
                 </span>
                 <span className="text-xs text-muted">{r.trigger}</span>
-              </a>
+              </Link>
             ),
           },
           {

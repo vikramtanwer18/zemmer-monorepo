@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { crmStaffOptions, listTasks } from "@gym/core/crm";
 import { utcToLocalDateTime } from "@gym/core/time/dates";
@@ -88,14 +89,14 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
         className="mb-4 flex flex-wrap gap-2 text-sm"
       >
         {WHEN.map((w) => (
-          <a
+          <Link
             key={w.value}
             href={q({ when: w.value })}
             aria-current={whenFilter === w.value ? "true" : undefined}
             className={`rounded-md border px-3 py-1.5 ${whenFilter === w.value ? "border-primary font-medium" : "border-border"}`}
           >
             {w.label}
-          </a>
+          </Link>
         ))}
       </nav>
       <DataTable
@@ -124,21 +125,21 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
                   {t.title}
                 </span>
                 {t.lead && (
-                  <a
+                  <Link
                     className="text-xs text-primary underline"
                     href={`/leads/${t.lead.id}`}
                   >
                     {t.lead.name}
                     {t.lead.phone ? ` · ${t.lead.phone}` : ""}
-                  </a>
+                  </Link>
                 )}
                 {t.member && (
-                  <a
+                  <Link
                     className="text-xs text-primary underline"
                     href={`/members/${t.member.id}`}
                   >
                     {t.member.name}
-                  </a>
+                  </Link>
                 )}
               </span>
             ),

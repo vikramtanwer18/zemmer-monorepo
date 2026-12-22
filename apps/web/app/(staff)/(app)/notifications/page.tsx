@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { listMyNotifications } from "@gym/core/notifications";
 import { Badge, Button, EmptyState, PageHeader } from "@gym/ui";
 import type { Metadata } from "next";
@@ -44,9 +45,9 @@ export default async function NotificationsPage() {
                 <div>
                   <p className="font-medium">
                     {n.link ? (
-                      <a className="text-primary underline" href={n.link}>
+                      <Link className="text-primary underline" href={n.link}>
                         {n.title}
-                      </a>
+                      </Link>
                     ) : (
                       n.title
                     )}

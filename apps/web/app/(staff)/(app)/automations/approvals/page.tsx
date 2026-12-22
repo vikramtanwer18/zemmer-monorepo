@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { listApprovals } from "@gym/core/automation";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { Button, DataTable, EmptyState, PageHeader } from "@gym/ui";
@@ -54,19 +55,19 @@ export default async function ApprovalsPage({
             header: "For",
             cell: (r) =>
               r.memberId ? (
-                <a
+                <Link
                   className="text-primary underline"
                   href={`/members/${r.memberId}`}
                 >
                   {r.subject}
-                </a>
+                </Link>
               ) : r.leadId ? (
-                <a
+                <Link
                   className="text-primary underline"
                   href={`/leads/${r.leadId}`}
                 >
                   {r.subject}
-                </a>
+                </Link>
               ) : (
                 r.subject
               ),

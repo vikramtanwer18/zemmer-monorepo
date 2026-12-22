@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { usageAnalytics } from "@gym/core/saas-billing";
 import { Badge, DataTable, EmptyState, PageHeader, StatCard } from "@gym/ui";
 import type { Metadata } from "next";
@@ -52,12 +53,12 @@ export default async function UsagePage() {
             key: "name",
             header: "Gym",
             cell: (t) => (
-              <a
+              <Link
                 className="font-medium text-primary underline"
                 href={`/tenants/${t.id}`}
               >
                 {t.name}
-              </a>
+              </Link>
             ),
           },
           {

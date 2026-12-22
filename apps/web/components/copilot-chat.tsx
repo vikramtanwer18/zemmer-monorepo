@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import type { CopilotAnswer, TaskProposal } from "@gym/core/copilot";
-import { Alert, Button } from "@gym/ui";
+import { Alert, Button, Feedback, ToastProvider } from "@gym/ui";
 import { Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
@@ -68,12 +69,12 @@ function ProposalCard({ p }: { p: TaskProposal }) {
         For {p.who} · due {p.due.replace("T", " ")}
       </p>
       {state === "done" ? (
-        <p className="mt-2 text-success" role="status">
-          Task created.{" "}
-          <a className="text-primary hover:underline" href="/tasks">
+        <div className="mt-2">
+          <Feedback>Task created.</Feedback>
+          <Link className="text-primary hover:underline" href="/tasks">
             Open tasks
-          </a>
-        </p>
+          </Link>
+        </div>
       ) : (
         <Button
           size="sm"
@@ -99,9 +100,9 @@ function ProposalCard({ p }: { p: TaskProposal }) {
           The Copilot suggested it; nothing is created until you confirm.
         </p>
         {state !== "idle" && state !== "saving" && state !== "done" && (
-          <Alert tone="danger" className="mt-3">
-            {state}
-          </Alert>
+          <ToastProvider>
+            <Feedback tone="danger">{state}</Feedback>
+          </ToastProvider>
         )}
         <div className="mt-4 flex justify-end gap-2">
           <Button
@@ -235,12 +236,12 @@ export function CopilotChat({
                       <span key={j}>
                         {j > 0 && " · "}
                         {s.href ? (
-                          <a
+                          <Link
                             href={s.href}
                             className="text-primary hover:underline"
                           >
                             {s.label}
-                          </a>
+                          </Link>
                         ) : (
                           s.label
                         )}

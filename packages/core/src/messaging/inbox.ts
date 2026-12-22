@@ -171,7 +171,12 @@ export async function getConversation(
 }
 
 const replySchema = z.object({
-  body: z.string().trim().min(1, "Type a message.").max(4096),
+  // An empty textarea arrives as undefined (blank form fields are dropped): same message.
+  body: z
+    .string({ error: "Type a message." })
+    .trim()
+    .min(1, "Type a message.")
+    .max(4096),
 });
 
 /** Free-text reply: only inside the 24-hour window (checked here and again at send time). */

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { GST_STATES } from "@gym/core/gst";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listBranches } from "@gym/core/tenancy";
@@ -37,12 +38,12 @@ export default async function BranchesPage({
             key: "name",
             header: "Branch",
             cell: (b) => (
-              <a
+              <Link
                 className="font-medium text-primary underline"
                 href={`/branches/${b.id}`}
               >
                 {b.name}
-              </a>
+              </Link>
             ),
           },
           { key: "code", header: "Code", cell: (b) => b.code },

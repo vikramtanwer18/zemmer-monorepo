@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { KPI_VERSION } from "@gym/core/metrics";
 import { listReports } from "@gym/core/reports";
@@ -57,19 +58,19 @@ export default async function ReportsPage() {
                         </span>
                         <span className="mt-auto pt-2 text-xs text-muted">
                           {r.lock === "PLAN" ? (
-                            <a
+                            <Link
                               href="/settings/plan"
                               className="text-primary hover:underline"
                             >
                               Not on your plan: see plans
-                            </a>
+                            </Link>
                           ) : (
                             "Needs access to financial reports"
                           )}
                         </span>
                       </div>
                     ) : (
-                      <a
+                      <Link
                         href={`/reports/${r.key}`}
                         className="flex h-full flex-col gap-1 rounded-lg border border-border bg-surface p-4 hover:border-primary"
                       >
@@ -77,7 +78,7 @@ export default async function ReportsPage() {
                         <span className="text-sm text-muted">
                           {r.description}
                         </span>
-                      </a>
+                      </Link>
                     )}
                   </li>
                 ))}

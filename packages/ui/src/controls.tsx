@@ -1,5 +1,6 @@
 "use client";
 
+import { RouterLink } from "./router-link";
 import { ChevronDown, Check, type LucideIcon } from "lucide-react";
 import {
   useEffect,
@@ -401,7 +402,7 @@ export function DropdownMenu({
         >
           {items.map((item, index) =>
             "href" in item ? (
-              <a
+              <RouterLink
                 key={item.label}
                 ref={(el) => {
                   itemRefs.current[index] = el;
@@ -412,7 +413,7 @@ export function DropdownMenu({
                 className={itemClass(item.danger)}
               >
                 {item.label}
-              </a>
+              </RouterLink>
             ) : (
               <button
                 key={item.label}

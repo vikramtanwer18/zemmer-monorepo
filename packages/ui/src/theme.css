@@ -58,3 +58,65 @@
     outline-offset: 2px;
   }
 }
+
+/* Both dashboard shells share the same form geometry. */
+.dashboard-content :where(fieldset, .grid > *, form.flex > div) {
+  min-inline-size: 0;
+}
+.dashboard-content form :where(input, select, textarea, button) {
+  max-inline-size: 100%;
+}
+.dashboard-content form :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--color-primary);
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.dashboard-content form button.h-10 {
+  height: auto;
+  min-height: 2.5rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* In field-only grids each row shares a label track. Hints stay below the controls. */
+@supports (grid-template-rows: subgrid) {
+  .dashboard-content
+    .grid:not(:has(> :not([data-field], input[type="hidden"], noscript)))
+    > [data-field] {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.375rem;
+    align-self: stretch;
+  }
+  .dashboard-content
+    .grid:not(:has(> :not([data-field], input[type="hidden"], noscript)))
+    > [data-field]
+    > label {
+    align-self: end;
+  }
+}
+@media (max-width: 40rem) {
+  .dashboard-content
+    form
+    :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: 1rem;
+  }
+  .dashboard-content form.flex.flex-row,
+  .dashboard-content form.flex:not(.flex-col) {
+    flex-wrap: wrap;
+  }
+}
+
+/* Keep validation descriptions available to assistive technology after the toast. */
+@media (scripting: enabled) {
+  .dashboard-content [data-toast-validation] [data-action-error] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { listAuditLogs } from "@gym/core/audit";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { getAvailability, getStaffProfile } from "@gym/core/staff";
@@ -74,9 +75,9 @@ export default async function StaffMemberPage({
         }
         actions={
           profile && (
-            <a href="/staff" className="text-sm text-primary underline">
+            <Link href="/staff" className="text-sm text-primary underline">
               All staff
-            </a>
+            </Link>
           )
         }
       />
@@ -458,12 +459,12 @@ export default async function StaffMemberPage({
                 ))}
               </ul>
             )}
-            <a
+            <Link
               className="text-sm text-primary underline"
               href={`/audit-log?actorUserId=${userId}`}
             >
               Full activity log
-            </a>
+            </Link>
           </Card>
         )}
       </div>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { getClassSession } from "@gym/core/classes";
 import {
@@ -73,12 +74,12 @@ export default async function SessionPage({
         title={s.name}
         description={`${s.date} · ${s.startTime}–${s.endTime} · ${s.branch}${s.trainer ? ` · ${s.trainer.name}` : ""}${s.room ? ` · ${s.room.name}` : ""}`}
         actions={
-          <a
+          <Link
             href={`/classes?from=${s.date}`}
             className="text-sm text-primary underline"
           >
             Back to schedule
-          </a>
+          </Link>
         }
       />
       <Flash params={await searchParams} />

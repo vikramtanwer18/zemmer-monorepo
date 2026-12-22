@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getPlatformDashboard } from "@gym/core/platform";
 import { DataTable, EmptyState, PageHeader, StatCard } from "@gym/ui";
 import type { Metadata } from "next";
@@ -50,12 +51,12 @@ export default async function OverviewPage() {
               key: "tenant",
               header: "Tenant",
               cell: (r) => (
-                <a
+                <Link
                   className="font-medium text-primary underline"
                   href={`/tenants/${r.tenantId}`}
                 >
                   {r.displayName}
-                </a>
+                </Link>
               ),
             },
             {
@@ -85,12 +86,12 @@ export default async function OverviewPage() {
               key: "name",
               header: "Tenant",
               cell: (r) => (
-                <a
+                <Link
                   className="font-medium text-primary underline"
                   href={`/tenants/${r.id}`}
                 >
                   {r.displayName}
-                </a>
+                </Link>
               ),
             },
             {

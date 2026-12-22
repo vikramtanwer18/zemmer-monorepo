@@ -140,6 +140,8 @@ export class FakeWhatsAppClient implements WhatsAppClient {
       verifiedName: "Test Gym",
       qualityRating: "GREEN",
       messagingLimit: "TIER_1K",
+      canSend: "AVAILABLE",
+      sendProblems: [],
     };
   }
 

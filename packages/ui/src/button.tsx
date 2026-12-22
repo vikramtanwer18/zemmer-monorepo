@@ -1,3 +1,4 @@
+import { RouterLink } from "./router-link";
 import { LoaderCircle } from "lucide-react";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from "react";
 import { cn } from "./cn";
@@ -41,7 +42,7 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        "inline-flex items-center justify-center rounded-md font-medium transition-colors",
+        "inline-flex max-w-full items-center justify-center rounded-md text-center leading-5 font-medium transition-colors",
         "disabled:cursor-not-allowed disabled:opacity-60",
         variants[variant],
         sizes[size],
@@ -68,9 +69,9 @@ export function LinkButton({
   size?: keyof typeof sizes;
 }) {
   return (
-    <a
+    <RouterLink
       className={cn(
-        "inline-flex items-center justify-center rounded-md font-medium transition-colors",
+        "inline-flex max-w-full items-center justify-center rounded-md text-center leading-5 font-medium transition-colors",
         variants[variant],
         sizes[size],
         className,

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { KpiFigure } from "@gym/core/metrics";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { inr } from "@/lib/format";
@@ -104,9 +105,9 @@ export function KpiCard({
           <p className="mt-1 max-w-xs text-muted">{figure.definition}</p>
         </details>
         {href && (
-          <a href={href} className="text-primary hover:underline">
+          <Link href={href} className="text-primary hover:underline">
             View records
-          </a>
+          </Link>
         )}
       </div>
     </div>

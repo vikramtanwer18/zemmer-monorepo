@@ -1,3 +1,5 @@
+import FilterForm from "next/form";
+import Link from "next/link";
 import { listAttendance } from "@gym/core/attendance";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { todayIn } from "@gym/core/time/dates";
@@ -63,7 +65,7 @@ export default async function AttendancePage({
         }
       />
       <Flash params={sp} />
-      <form method="get" className="mb-6 flex flex-wrap items-end gap-2">
+      <FilterForm action="" className="mb-6 flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           Date
           <input
@@ -106,7 +108,7 @@ export default async function AttendancePage({
         >
           Update
         </button>
-      </form>
+      </FilterForm>
       <section
         aria-label="Summary"
         className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4"
@@ -149,12 +151,12 @@ export default async function AttendancePage({
             cell: (r) =>
               r.member ? (
                 hasPermission(ctx, "members.view") ? (
-                  <a
+                  <Link
                     className="font-medium text-primary underline"
                     href={`/members/${r.member.id}`}
                   >
                     {r.member.name}
-                  </a>
+                  </Link>
                 ) : (
                   r.member.name
                 )

@@ -4,9 +4,12 @@ import {
   hasPermission,
   type AuthContext,
 } from "@gym/core/authz";
-import { listCategories, listRooms } from "@gym/core/classes";
+import {
+  classTrainerChoices,
+  listCategories,
+  listRooms,
+} from "@gym/core/classes";
 import { listPlans } from "@gym/core/plans";
-import { listTrainers } from "@gym/core/staff";
 import type { TenantAccess } from "@gym/core/tenancy";
 import { services } from "@/lib/services";
 import type { TemplateOptions } from "./template-form";
@@ -23,7 +26,7 @@ export async function classFormOptions(
   );
   const [categories, trainers, rooms, plans] = [
     await listCategories(deps, ctx),
-    await listTrainers(deps, ctx),
+    await classTrainerChoices(deps, ctx),
     await listRooms(deps, ctx),
     hasPermission(ctx, "memberships.view") ? await listPlans(deps, ctx) : [],
   ];

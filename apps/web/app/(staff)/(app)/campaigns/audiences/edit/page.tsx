@@ -1,3 +1,4 @@
+import FilterForm from "next/form";
 import { hasPermission } from "@gym/core/authz";
 import { isAppError } from "@gym/core/errors";
 import {
@@ -5,7 +6,15 @@ import {
   previewSegment,
   segmentBuilderOptions,
 } from "@gym/core/growth";
-import { Alert, Button, Card, CardTitle, PageHeader, StatCard } from "@gym/ui";
+import {
+  Alert,
+  Feedback,
+  Button,
+  Card,
+  CardTitle,
+  PageHeader,
+  StatCard,
+} from "@gym/ui";
 import type { Metadata } from "next";
 import { Flash } from "@/components/flash";
 import { NoAccess } from "@/components/no-access";
@@ -119,7 +128,7 @@ export default async function AudienceEditPage({
       <CampaignsTabs current="/campaigns/audiences" />
       <Flash params={sp} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[3fr_2fr]">
-        <form method="get" className="flex flex-col gap-4">
+        <FilterForm action="" className="flex flex-col gap-4">
           <input type="hidden" name="segmentId" value={segmentId} />
           <Card className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-sm font-medium">
@@ -309,17 +318,13 @@ export default async function AudienceEditPage({
             <Button type="submit" variant="outline">
               Preview
             </Button>
-            <Button
-              type="submit"
-              formAction={saveSegmentAction}
-              formMethod="post"
-            >
+            <Button type="submit" formAction={saveSegmentAction}>
               Save audience
             </Button>
           </div>
-        </form>
+        </FilterForm>
         <div className="flex flex-col gap-3" data-testid="segment-preview">
-          {previewError && <Alert tone="danger">{previewError}</Alert>}
+          {previewError && <Feedback tone="danger">{previewError}</Feedback>}
           {preview ? (
             <>
               <p className="text-sm text-muted">{preview.summary}</p>

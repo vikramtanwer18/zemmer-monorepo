@@ -3,7 +3,100 @@
 Update this file at the end of every session with **evidence** (commands you ran and their results).
 Never mark something complete that is mocked, partial, or untested.
 
-Last updated: 2026-12-17, Hostinger shared-VPS (host nginx) mode added. 2026-12-16, Hostinger VPS deployment kit + guide verified locally (Claude Code). Before that 2026-11-23, sign-up by email code + new auth pages; sign-up email fix; Zemmer logo kit applied; email switched to Resend; public plans API added (Claude Code)
+Last updated: 2026-12-20, visual automation workflow builder (no JSON for staff); live automation test on the system gym. 2026-12-19, first live WhatsApp (Meta Cloud API) test + fixes. 2026-12-17, Hostinger shared-VPS (host nginx) mode added. 2026-12-16, Hostinger VPS deployment kit + guide verified locally (Claude Code). Before that 2026-11-23, sign-up by email code + new auth pages; sign-up email fix; Zemmer logo kit applied; email switched to Resend; public plans API added (Claude Code)
+
+## Visual automation workflow builder (2026-12-20) — done, tested
+
+Gym owners build automations by picking, never by typing JSON. `/automations/new` and `/automations/[id]?edit=1`
+show the builder (`apps/web/app/(staff)/(app)/automations/workflow-builder.tsx`, client); the old JSON textarea
+(`workflow-editor.tsx`) is deleted.
+
+- **When this happens**: triggers grouped (Leads and trials / Members / Checked every morning); the daily checks ask
+  "how many days before/after" in words; "flagged at risk" can pick which risks.
+- **Only if**: branch, plan, lead source (tick names), amount in ₹ (at least / at most), audience. Only conditions the
+  engine has facts for are offered per trigger (`conditionFieldsFor` in `packages/core/src/automation/definition.ts`),
+  so nobody builds a condition that silently never matches; changing the trigger drops ones that no longer apply.
+- **Then do this**: step cards (add, move up/down, remove, max 12) for all 8 step types. WhatsApp step: approved
+  templates on the connected number, message preview, "Fill {{1}} with" (first name, plan, end date… or own text).
+  Task/notify/alert texts have "Insert a detail…" ({{first_name}} etc.). Lead-only steps and "lead's owner" are only
+  offered for lead triggers (`stepTypesFor`, `exitsFor`).
+- **Stop early when**: plain-language exits that fit the trigger.
+- **In plain words** panel (sticky on desktop): live summary, "Still to do" list (errors shown next to each part after
+  a save attempt; save is blocked until fixed), **Check who it would have reached** (dry run of the unsaved draft,
+  last 7 days, nothing sent), Save / Save new version.
+- **Reconnect fix**: a workflow whose template belongs to an earlier WhatsApp connection is switched to the template
+  with the same name and language on the connected number, with a notice (`automationEditorOptions(…, definition)`
+  returns `previousTemplates`).
+- The server still validates the full definition (the builder posts it as one hidden field); server-side field
+  errors are turned into "Step 2: …" text. The workflow page summary and the runs table use plain words
+  ("1. Send WhatsApp template: done") instead of codes.
+- New client-safe exports: `@gym/core/automation/definition`, `@gym/core/messaging/variables` (no database code in
+  the browser bundle).
+- Regression fixed: the 2026-12-19 campaign-form fix keyed the whole form, which wiped its "Saved." message; the key
+  now sits on the fields inside the form (the campaign e2e caught it).
+
+Evidence (2026-12-20):
+
+- `pnpm exec vitest run src/automation` (core): 6/6, incl. new "what the builder offers per trigger".
+- `vitest run --config vitest.int.config.ts test/m6.int.test.ts` (auth): 17/17, incl. new "the builder's pick lists:
+  this gym's names only; a template used before is found by name" (cross-tenant plan/branch/template isolation,
+  another gym's template id never resolves, RECEPTIONIST → FORBIDDEN).
+- `turbo check-types lint --filter=web --filter=@gym/core`: 17/17. `pnpm format:check`: clean.
+  `turbo build --filter=web`: passes.
+- e2e against the build on :3005 (`WHATSAPP_FAKE_ENABLED=true`, `E2E_BASE_URL`): `m6-growth.spec.ts` 6/6 (desktop +
+  mobile), incl. new "visual workflow builder: build without JSON, check, save, switch on, it runs; edit saves a new
+  version" (empty save shows what's missing; wait-at-end refused; preview; saved v1; membership sale → one automation
+  WhatsApp via the test provider; edit → v2) and `/automations/new` without sideways scroll.
+- Dev server, gym "system": "Test – welcome message" (membership.activated → hello_world + notify owners) opens in the
+  builder in plain words; the preview finds Sumit Verma's activation; 390 px wide: 0 px sideways overflow. Earlier the
+  same day this workflow ran live: hello_world reached +919352745868 after a membership was sold to Sumit Verma
+  ("Monthly Membership", ₹999 + 18% GST, created for the test via `createPlan`).
+
+## WhatsApp live test on a real WABA (2026-12-19) — inbound/STOP/START live; outbound blocked by Meta billing
+
+Gym "system" (tenant `625de99d…`), Meta test number +1 555-656-8334 connected by Manual Connect; member
+Sumit Verma (+91 93527 45868, all consents) on the owner's real phone. Driven in the Playwright browser.
+
+- **Works live:** connect + live verify; template sync (5 approved); WABA subscribed to the app; signed
+  webhooks via the dev tunnel; inbound messages matched to the member in the Inbox; status webhooks
+  (`failed`/131031) recorded on the right message; STOP → opt-out tag, suppression, confirmation queued; a
+  reply while opted out → `SKIPPED/SUPPRESSED` (never sent to Meta); START → suppression lifted;
+  audience builder + campaign configure + test send. First `hello_world` returned a wamid (`SENT`).
+- **Blocked by Meta, not by us:** every later send failed with **131031 "Business Account locked"**. The
+  WABA's `health_status` is `BLOCKED` with **141006 payment method error** (business verification
+  `LIMITED`). Owner action: add a payment method in WhatsApp Manager. Delivered/read ticks, receipts via
+  template mapping, campaign launch and automations still need a re-test after that.
+- **Meta app config found wrong and fixed:** the app's `whatsapp_business_account` webhook had **no fields**;
+  subscribed `messages, message_template_status_update` via `POST /{app-id}/subscriptions`.
+- **Token:** `.env` `WHATSAPP_ACCESS_TOKEN` is a temporary **user** token (expired 2026-12-19 18:00 UTC).
+  Needs a System User token (never expires) pasted via Settings → WhatsApp → Replace.
+- **Fixes made:**
+  - Campaign "Test to staff number(s)" split on spaces, so "98765 43210" (the placeholder's own format)
+    was rejected → now split on `,` `;` and new lines only (`growth/campaign-send.ts`).
+  - Inbox list and conversation now refresh every 5 s while visible (`components/live-refresh.tsx`,
+    `router.refresh()`; typed replies kept). Before, new messages appeared only on manual reload.
+  - Connect / Check connection read Meta `health_status`; when `BLOCKED`, Meta's reason + fix is stored
+    in `lastError`, the card shows "Needs attention" and the check shows it as an error (template sync
+    no longer clears it). LIMITED and calling/SIP (138xxx) notices are ignored.
+  - Campaign page: Audience select showed "Choose…" after a successful save (React form reset) → form keyed
+    on the saved values. Audience page: removed `formMethod="post"` (hydration mismatch).
+  - Inbox conversation is now a standard chat (`inbox/[id]/chat.tsx`): messages in their own scroll area
+    (55–60dvh) opened at the newest; follows new messages when you're at the bottom or just sent one,
+    otherwise a "New messages" button; composer = auto-growing textarea with Send on its right (icon-only,
+    44×44 on phones), Enter sends / Shift+Enter new line (Enter = new line on touch), Send disabled while
+    empty, no "Sent." banner. Empty reply now says "Type a message." (was a Zod type error). Template
+    picker no longer overflows a 390 px screen (`components/template-sender.tsx`, `min-w-0`).
+    Checked in the browser at 1920×889 and 390×844 (follow, history + "New messages", multi-line grow and
+    shrink after send, no horizontal overflow). m6 int 16/16 (incl. empty-reply message), web typecheck/lint
+    pass, format clean.
+  - At 2026-12-19 18:00 UTC the temporary Meta token expired: sends now fail with "Authentication Error"
+    until a System User token is pasted in.
+- **Evidence:** `vitest run test/whatsapp.test.ts` (integrations) 9/9 incl. new health test;
+  `vitest --config vitest.int.config.ts test/m6.int.test.ts` 16/16 incl. spaced/multi number test send;
+  `turbo check-types` (auth, core, integrations, web, worker) 10/10; `turbo lint` 9/9; `pnpm format:check` clean.
+- **Test data left in place:** owner login `vikramtanwer18@gmail.com` on gym "system" (created by script for
+  this test, at the owner's request); audience "Live test – active members"; campaign "Diwali Offers"
+  configured (not launched).
 
 ## Hostinger VPS deployment (2026-12-16) — prepared and verified locally, not yet deployed
 
@@ -526,7 +619,7 @@ failed after 23:00 IST ("an hour from now" is tomorrow); it now uses a fixed mid
 - The daily promotional cap (default 1, 0–10) counts campaigns **and** automations per number, rolling 24 hours; test sends excluded.
 - Campaign audiences are taken when the campaign starts; consent is judged per message when it is sent.
 - Throttle by releasing at most N recipients per minute per campaign (plus the tier's unique-recipient limit), not by queue rate limiting.
-- The workflow editor is validated JSON with a reference panel (ready-made workflows cover the common cases); a visual step builder can come later.
+- ~~The workflow editor is validated JSON with a reference panel~~ Replaced 2026-12-20 by the visual builder (see the top section).
 - Approval requests are notified to owners, admins and the branch's managers (who to tell, not an access check; approving checks `automations.approve`).
 - Retention runs for every active gym (no plan gate); automations, campaigns and WhatsApp need Growth/Pro features.
 - Meta error codes considered retryable: 1, 2, 4, 17, 80007, 130429, 131000, 131016, 131056, 133004 and HTTP 5xx/429 (to confirm live).

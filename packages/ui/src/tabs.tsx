@@ -1,3 +1,4 @@
+import { RouterLink } from "./router-link";
 import { cn } from "./cn";
 
 /** Link tabs: each tab is a page, so the current tab survives reloads and shares as a URL. */
@@ -20,7 +21,7 @@ export function Tabs({
           const active = item.href === current;
           return (
             <li key={item.href}>
-              <a
+              <RouterLink
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
@@ -31,7 +32,7 @@ export function Tabs({
                 )}
               >
                 {item.label}
-              </a>
+              </RouterLink>
             </li>
           );
         })}

@@ -5,6 +5,7 @@ import type { AuthContext } from "../authz";
 import { checkEntitlement } from "../entitlements";
 import { AppError } from "../errors";
 import type { MemberContext } from "../members/self";
+import { renderTemplate, TEMPLATES } from "../notifications";
 import {
   entitlementsFor,
   guard,
@@ -106,6 +107,98 @@ export async function saveChallenge(
   });
 }
 
+async function inviteMembersTx(
+  tx: TenantTransaction,
+  ctx: AuthContext,
+  id: string,
+  now: Date,
+) {
+  const c = await tx.challenge.findUnique({ where: { id } });
+  if (
+    !c ||
+    c.status !== "ACTIVE" ||
+    fromDbDate(c.endsOn) < todayIn(ctx.timezone, now)
+  )
+    throw new AppError("CONFLICT", "Only open challenges can invite members.");
+  const tenantId = ctx.tenantId;
+  const templateKey = "engagement.challenge";
+  const template = TEMPLATES[templateKey];
+  const data = {
+    name: c.name,
+    target: String(c.target),
+    metric: c.metric === "VISITS" ? "visit days" : "workout days",
+    start: fromDbDate(c.startsOn),
+    end: fromDbDate(c.endsOn),
+  };
+  const title = renderTemplate(template.title, data);
+  const body = renderTemplate(template.body, data);
+  const disabled = await tx.notificationPreference.findMany({
+    where: { tenantId, templateKey, channel: "IN_APP", enabled: false },
+    select: { userId: true },
+  });
+  const excluded = new Set(disabled.map((p) => p.userId));
+  const members = await tx.memberProfile.findMany({
+    where: {
+      tenantId,
+      status: "ACTIVE",
+      anonymizedAt: null,
+      userId: { not: null },
+      ...(c.branchId ? { homeBranchId: c.branchId } : {}),
+    },
+    select: { id: true, userId: true },
+  });
+  // Bulk insert keeps activation atomic without per-member queries. The unique
+  // notification key also protects concurrent retries for an existing challenge.
+  let notified = 0;
+  for (let i = 0; i < members.length; i += 500) {
+    const rows = members
+      .slice(i, i + 500)
+      .flatMap(({ id: memberId, userId }) =>
+        !userId || excluded.has(userId)
+          ? []
+          : [
+              {
+                tenantId,
+                memberId,
+                userId,
+                title,
+                body,
+                templateKey,
+                category: template.category,
+                channel: "IN_APP" as const,
+                status: "SENT" as const,
+                sentAt: now,
+                link: "/m/rewards",
+                dedupeKey: `challenge-invite:${id}:${userId}`,
+              },
+            ],
+      );
+    if (rows.length)
+      notified += (
+        await tx.notification.createMany({ data: rows, skipDuplicates: true })
+      ).count;
+  }
+  return notified;
+}
+
+export async function notifyChallengeMembers(
+  deps: CoreDeps,
+  ctx: AuthContext,
+  id: string,
+) {
+  await manage(deps, ctx, true);
+  return inTenant(deps, ctx, async (tx) => {
+    const notified = await inviteMembersTx(tx, ctx, id, nowOf(deps));
+    await recordAudit(tx, ctx, {
+      action: "challenge.notified",
+      entityType: "Challenge",
+      entityId: id,
+      after: { notified },
+    });
+    return { notified };
+  });
+}
+
 export async function setChallengeStatus(
   deps: CoreDeps,
   ctx: AuthContext,
@@ -128,12 +221,20 @@ export async function setChallengeStatus(
         "CONFLICT",
         `A ${c.status.toLowerCase()} challenge can't become ${status.toLowerCase()}.`,
       );
-    await tx.challenge.update({ where: { id }, data: { status } });
+    await tx.challenge.update({
+      where: { id, status: c.status },
+      data: { status },
+    });
+    const notified =
+      status === "ACTIVE"
+        ? await inviteMembersTx(tx, ctx, id, nowOf(deps))
+        : null;
     await recordAudit(tx, ctx, {
       action: `challenge.${status.toLowerCase()}`,
       entityType: "Challenge",
       entityId: id,
     });
+    return { notified };
   });
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button } from "@gym/ui";
+import { Feedback, Button } from "@gym/ui";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import {
@@ -71,7 +71,7 @@ export function ImportUploader({
           Check the file
         </Button>
       </div>
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && <Feedback tone="danger">{error}</Feedback>}
     </div>
   );
 }

@@ -25,7 +25,7 @@ export async function replyAction(
         raw.conversationId ?? "",
         raw,
       ),
-    "Sent.",
+    // No "Sent." banner: the message appears in the thread with its status instead.
   );
 }
 

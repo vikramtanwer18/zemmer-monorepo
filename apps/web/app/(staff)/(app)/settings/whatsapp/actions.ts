@@ -41,16 +41,19 @@ export async function verifyAction() {
     verifyWhatsAppAccount(services().deps, await getAuthContext()),
   );
   const ok = result.ok && result.data.ok;
+  const blocked = result.ok && result.data.ok ? result.data.blocked : null;
   back(
-    ok
-      ? { notice: "WhatsApp accepted the connection." }
-      : {
-          error: result.ok
-            ? result.data.ok
-              ? ""
-              : result.data.reason
-            : result.error.message,
-        },
+    blocked
+      ? { error: blocked }
+      : ok
+        ? { notice: "WhatsApp accepted the connection." }
+        : {
+            error: result.ok
+              ? result.data.ok
+                ? ""
+                : result.data.reason
+              : result.error.message,
+          },
   );
 }
 

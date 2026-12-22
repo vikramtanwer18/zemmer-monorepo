@@ -14,6 +14,7 @@ function logger() {
 
 /** Friendly text for Better Auth error codes. */
 const AUTH_MESSAGES: Record<string, string> = {
+  SESSION_NOT_FRESH: "Please sign out and sign back in to continue.",
   INVALID_EMAIL_OR_PASSWORD: "That email and password don't match.",
   EMAIL_NOT_VERIFIED:
     "Please verify your email first. We've emailed you a new code.",

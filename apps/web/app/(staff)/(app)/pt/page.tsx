@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listPtAppointments } from "@gym/core/staff";
 import { addDays, todayIn } from "@gym/core/time/dates";
@@ -48,24 +49,24 @@ export default async function PtPage({ searchParams }: PageProps<"/pt">) {
       />
       <Flash params={sp} />
       <div className="mb-4 flex gap-2 text-sm">
-        <a
+        <Link
           className="rounded-md border border-border bg-surface px-3 py-1.5"
           href={`/pt?from=${addDays(from, -7)}`}
         >
           ← Previous
-        </a>
-        <a
+        </Link>
+        <Link
           className="rounded-md border border-border bg-surface px-3 py-1.5"
           href="/pt"
         >
           Today
-        </a>
-        <a
+        </Link>
+        <Link
           className="rounded-md border border-border bg-surface px-3 py-1.5"
           href={`/pt?from=${addDays(from, 7)}`}
         >
           Next →
-        </a>
+        </Link>
       </div>
       <AppointmentList
         rows={data.appointments}

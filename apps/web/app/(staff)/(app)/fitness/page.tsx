@@ -1,3 +1,5 @@
+import Link from "next/link";
+import FilterForm from "next/form";
 import { hasPermission } from "@gym/core/authz";
 import { isFeatureEnabled } from "@gym/core/entitlements";
 import { searchMembersForFitness } from "@gym/core/fitness";
@@ -63,12 +65,12 @@ export default async function FitnessPage({
                 key: "name",
                 header: "Member",
                 cell: (c) => (
-                  <a
+                  <Link
                     className="font-medium text-primary underline"
                     href={`/fitness/members/${c.memberId}`}
                   >
                     {c.name}
-                  </a>
+                  </Link>
                 ),
               },
               {
@@ -91,7 +93,7 @@ export default async function FitnessPage({
       )}
       {viewAll && (
         <section>
-          <form method="get" className="mb-3 flex max-w-md gap-2">
+          <FilterForm action="" className="mb-3 flex max-w-md gap-2">
             <input
               name="q"
               defaultValue={q}
@@ -102,7 +104,7 @@ export default async function FitnessPage({
             <Button type="submit" variant="outline">
               Search
             </Button>
-          </form>
+          </FilterForm>
           {q && (
             <DataTable
               caption="Members"
@@ -114,12 +116,12 @@ export default async function FitnessPage({
                   key: "name",
                   header: "Member",
                   cell: (m) => (
-                    <a
+                    <Link
                       className="font-medium text-primary underline"
                       href={`/fitness/members/${m.id}`}
                     >
                       {[m.firstName, m.lastName].filter(Boolean).join(" ")}
-                    </a>
+                    </Link>
                   ),
                 },
                 { key: "code", header: "No.", cell: (m) => m.memberCode },

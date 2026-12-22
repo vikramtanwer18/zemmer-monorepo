@@ -1,3 +1,4 @@
+import FilterForm from "next/form";
 import { PERIOD_PRESETS, PRESET_LABELS } from "@gym/core/metrics";
 
 /**
@@ -22,8 +23,8 @@ export function ScopeFilters({
   const control =
     "h-10 rounded-md border border-border bg-surface px-2 text-sm";
   return (
-    <form
-      method="get"
+    <FilterForm
+      action=""
       className="mb-6 flex flex-wrap items-end gap-2"
       aria-label="Filters"
     >
@@ -85,7 +86,7 @@ export function ScopeFilters({
       >
         Update
       </button>
-    </form>
+    </FilterForm>
   );
 }
 

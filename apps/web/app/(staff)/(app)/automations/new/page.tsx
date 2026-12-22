@@ -6,7 +6,8 @@ import { NoAccess } from "@/components/no-access";
 import { orUpgrade, UpgradeNotice } from "@/components/upgrade-notice";
 import { services } from "@/lib/services";
 import { requireReady } from "@/lib/session";
-import { WorkflowEditor } from "../workflow-editor";
+import { AutomationsTabs } from "../automations-tabs";
+import { WorkflowBuilder } from "../workflow-builder";
 
 export const metadata: Metadata = { title: "New workflow" };
 
@@ -23,13 +24,14 @@ export default async function NewWorkflowPage() {
     <>
       <PageHeader
         title="New workflow"
-        description="Easier: install a ready-made one from the Automations page and adjust it. New workflows start switched off."
+        description="Pick what starts it, then add the steps. Quicker: install a ready-made one from the Automations page and adjust it."
       />
-      <WorkflowEditor
+      <AutomationsTabs current="/automations" showWorkflows />
+      <WorkflowBuilder
         workflowId={null}
         name=""
         definition={null}
-        {...options}
+        options={options}
       />
     </>
   );

@@ -1,3 +1,4 @@
+import FilterForm from "next/form";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { isFeatureEnabled } from "@gym/core/entitlements";
 import { EQUIPMENT, listExercises, MUSCLES } from "@gym/core/fitness";
@@ -56,7 +57,7 @@ export default async function ExercisesPage({
         nutrition={isFeatureEnabled(ent, "nutrition.enabled")}
       />
       <Flash params={sp} />
-      <form method="get" className="mb-3 flex flex-wrap items-end gap-2">
+      <FilterForm action="" className="mb-3 flex flex-wrap items-end gap-2">
         <input
           name="q"
           defaultValue={f.q}
@@ -93,7 +94,7 @@ export default async function ExercisesPage({
         <Button type="submit" variant="outline">
           Filter
         </Button>
-      </form>
+      </FilterForm>
       <DataTable
         caption="Exercises"
         rows={rows}

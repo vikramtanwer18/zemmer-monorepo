@@ -4,6 +4,7 @@ import {
   archiveWorkflow,
   cancelExecution,
   decideApproval,
+  dryRunWorkflow,
   installLibraryWorkflow,
   saveWorkflow,
   setWorkflowEnabled,
@@ -69,7 +70,10 @@ export async function archiveAction(form: FormData) {
   );
 }
 
-/** Saves a new version from the editor (name + definition JSON). */
+/**
+ * Saves a new version from the visual builder. The builder posts its state as one hidden field;
+ * the server validates it in full (staff never see or type it).
+ */
 export async function saveWorkflowAction(
   _: FormActionResult | null,
   form: FormData,
@@ -83,8 +87,8 @@ export async function saveWorkflowAction(
       ok: false,
       error: {
         code: "VALIDATION_FAILED",
-        message: "The definition isn't valid JSON.",
-        fields: { definition: ["Not valid JSON."] },
+        message:
+          "The workflow couldn't be read. Reload the page and try again.",
       },
     };
   }
@@ -96,7 +100,7 @@ export async function saveWorkflowAction(
       { name: raw.name, definition },
     ),
   );
-  if (!result.ok) return result;
+  if (!result.ok) return { ok: false, error: readableError(result.error) };
   revalidatePath("/automations", "layout");
   const note = result.data.disabled
     ? " It was switched off because the new version can't run yet."
@@ -108,6 +112,62 @@ export async function saveWorkflowAction(
   return {
     ok: true,
     message: `Saved as version ${result.data.version}.${note}${result.data.problems.length ? ` Before switching on: ${result.data.problems.join(" ")}` : ""}`,
+  };
+}
+
+type ActionError = Extract<FormActionResult, { ok: false }>["error"];
+
+/**
+ * The builder checks everything before saving; this is the fallback for what only the server
+ * knows. Field paths ("definition.steps.1.title") become "Step 2: …" so nobody sees JSON paths.
+ */
+function readableError(error: ActionError): ActionError {
+  const fields = error.fields ?? {};
+  const lines = Object.entries(fields).flatMap(([path, messages]) => {
+    if (!path.startsWith("definition")) return [];
+    const step = /^definition\.steps\.(\d+)/.exec(path);
+    const where = step
+      ? `Step ${Number(step[1]) + 1}`
+      : path.startsWith("definition.trigger")
+        ? "When"
+        : path.startsWith("definition.conditions")
+          ? "Only if"
+          : "Workflow";
+    return messages.map((m) => `${where}: ${m}`);
+  });
+  if (!lines.length) return error;
+  return {
+    ...error,
+    message: lines.join(" "),
+    fields: { ...fields, _: [lines.join(" ")] },
+  };
+}
+
+export type PreviewResult =
+  | {
+      ok: true;
+      triggered: number;
+      wouldStart: number;
+      rows: { name: string; when: string; passes: boolean }[];
+    }
+  | { ok: false; message: string };
+
+/** "Who would this have reached in the last 7 days?" for the unsaved builder draft. */
+export async function previewWorkflowAction(
+  definition: string,
+): Promise<PreviewResult> {
+  const result = await runAction(async () =>
+    dryRunWorkflow(services().deps, await getAuthContext(), definition),
+  );
+  if (!result.ok)
+    return { ok: false, message: readableError(result.error).message };
+  return {
+    ok: true,
+    triggered: result.data.triggered,
+    wouldStart: result.data.wouldStart,
+    rows: result.data.rows
+      .slice(0, 20)
+      .map((r) => ({ name: r.name, when: r.when, passes: r.passes })),
   };
 }
 

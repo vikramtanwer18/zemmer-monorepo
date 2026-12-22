@@ -619,7 +619,7 @@ export async function growthRows(tenantId: string) {
  * M7: a Pro gym with a trainer (password sign-in; trainers don't need the email code by default),
  * a member assigned to that trainer and a referrer member, both with app accounts.
  */
-export async function createFitnessGym() {
+export async function createFitnessGym(startingPoints = 0) {
   const { authContextFor } = await import("@gym/auth/context");
   const { createMember, grantMemberAppAccess, PRIVACY_NOTICE_VERSION } =
     await import("@gym/core/members");
@@ -711,6 +711,13 @@ export async function createFitnessGym() {
       payment: { method: "CASH", amountMinor: 120_000 },
     });
     members.push({ email, password, name, memberId: member.id });
+  }
+  if (startingPoints) {
+    const { adjustPoints } = await import("@gym/core/engagement");
+    await adjustPoints(deps, ctx, members[0]!.memberId, {
+      points: startingPoints,
+      reason: "E2E pickup balance",
+    });
   }
   await assignTrainer(deps, ctx, {
     memberId: members[0]!.memberId,

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ScanResult } from "@gym/core/attendance";
-import { Alert, Badge, Button, Card, CardTitle } from "@gym/ui";
+import { Alert, Feedback, Badge, Button, Card, CardTitle } from "@gym/ui";
 import { Camera, CameraOff, CheckCircle2, XCircle } from "lucide-react";
 import {
   useCallback,
@@ -462,7 +462,7 @@ export function ScanStation({
 
       <div className="flex flex-col gap-4">
         <section aria-live="assertive" aria-label="Scan result">
-          {error && <Alert tone="danger">{error}</Alert>}
+          {error && <Feedback tone="danger">{error}</Feedback>}
           {result ? (
             <ResultPanel result={result} />
           ) : (
@@ -534,7 +534,7 @@ export function ScanStation({
                   className="h-10 rounded-md border border-border bg-surface px-3"
                 />
               </label>
-              {manualError && <Alert tone="danger">{manualError}</Alert>}
+              {manualError && <Feedback tone="danger">{manualError}</Feedback>}
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"

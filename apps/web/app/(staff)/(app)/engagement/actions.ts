@@ -5,6 +5,7 @@ import {
   decidePerk,
   publishAnnouncement,
   saveAchievement,
+  notifyChallengeMembers,
   saveChallenge,
   savePerk,
   saveRewardSettings,
@@ -12,6 +13,7 @@ import {
 } from "@gym/core/engagement";
 import { formDataToObject } from "@gym/core/validation";
 import type { FormActionResult } from "@gym/ui";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { formAction, runAction } from "@/lib/action";
 import { services } from "@/lib/services";
@@ -32,6 +34,7 @@ export async function publishAnnouncementAction(
     ),
   );
   if (!res.ok) return res;
+  revalidatePath("/engagement");
   return {
     ok: true,
     message: `Posted. ${res.data.notified} member(s) notified in the app.`,
@@ -70,16 +73,29 @@ export async function saveChallengeAction(
 
 export async function challengeStatusAction(form: FormData) {
   const res = await runAction(async () =>
-    setChallengeStatus(
-      services().deps,
-      await getAuthContext(),
-      String(form.get("id")),
-      String(form.get("status")) as "ACTIVE" | "ENDED" | "CANCELLED",
-    ),
+    form.get("status") === "NOTIFY"
+      ? notifyChallengeMembers(
+          services().deps,
+          await getAuthContext(),
+          String(form.get("id")),
+        )
+      : setChallengeStatus(
+          services().deps,
+          await getAuthContext(),
+          String(form.get("id")),
+          String(form.get("status")) as "ACTIVE" | "ENDED" | "CANCELLED",
+        ),
   );
   go(
     "/engagement/challenges",
-    res.ok ? { notice: "Updated." } : { error: res.error.message },
+    res.ok
+      ? {
+          notice:
+            res.data.notified === null
+              ? "Updated."
+              : `${res.data.notified} new in-app invitation(s) sent.`,
+        }
+      : { error: res.error.message },
   );
 }
 

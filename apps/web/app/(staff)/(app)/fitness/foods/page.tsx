@@ -1,3 +1,4 @@
+import FilterForm from "next/form";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listFoodLibrary } from "@gym/core/nutrition";
 import {
@@ -39,7 +40,7 @@ export default async function FoodsPage({
       />
       <FitnessTabs current="/fitness/foods" nutrition />
       <Flash params={sp} />
-      <form method="get" className="mb-3 flex max-w-md gap-2">
+      <FilterForm action="" className="mb-3 flex max-w-md gap-2">
         <input
           name="q"
           defaultValue={q}
@@ -50,7 +51,7 @@ export default async function FoodsPage({
         <Button type="submit" variant="outline">
           Search
         </Button>
-      </form>
+      </FilterForm>
       <DataTable
         caption="Foods"
         rows={rows}

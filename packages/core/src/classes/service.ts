@@ -171,6 +171,134 @@ const optionalUuid = z.preprocess(
   (v) => (v === "" || v === undefined ? null : v),
   z.uuid().nullable(),
 );
+const trainerChoice = z.union([
+  optionalUuid,
+  z.templateLiteral(["staff:", z.uuid()]),
+]);
+
+// Staff roles grant access. Classes reference a separate trainer profile.
+// Offer setup only to staff managers, without writing anything on page load.
+function eligibleStaff(
+  ctx: AuthContext,
+  branchId?: string,
+): Prisma.TenantMembershipWhereInput {
+  const allowed = allowedBranchIds(ctx, "staff.manage");
+  return {
+    tenantId: ctx.tenantId,
+    status: "ACTIVE",
+    roles: {
+      some: {
+        roleKey: {
+          in: allowed === "ALL" ? ["GYM_OWNER", "TRAINER"] : ["TRAINER"],
+        },
+        ...(allowed !== "ALL"
+          ? { branchId: branchId ?? { in: allowed } }
+          : branchId
+            ? { OR: [{ branchId: null }, { branchId }] }
+            : {}),
+      },
+    },
+  };
+}
+
+export async function classTrainerChoices(deps: CoreDeps, ctx: AuthContext) {
+  await guard(deps, ctx, { permission: "classes.view" });
+  return inTenant(deps, ctx, async (tx) => {
+    const profiles = await tx.trainerProfile.findMany({
+      where: { status: "ACTIVE", membership: { status: "ACTIVE" } },
+      select: { id: true, displayName: true },
+      orderBy: { displayName: "asc" },
+    });
+    if (
+      !hasPermission(ctx, "staff.manage") ||
+      !hasPermission(ctx, "staff.view")
+    )
+      return profiles;
+    const staff = await tx.tenantMembership.findMany({
+      where: { ...eligibleStaff(ctx), trainerProfile: null },
+      select: {
+        userId: true,
+        user: { select: { name: true } },
+        roles: { select: { roleKey: true } },
+      },
+      orderBy: { user: { name: "asc" } },
+    });
+    return [
+      ...profiles,
+      ...staff.map((s) => ({
+        id: "staff:" + s.userId,
+        displayName:
+          s.user.name +
+          " (" +
+          (s.roles.some((r) => r.roleKey === "GYM_OWNER")
+            ? "Owner"
+            : "Trainer") +
+          " ? create trainer profile on save)",
+      })),
+    ];
+  });
+}
+
+async function resolveClassTrainer(
+  tx: TenantTransaction,
+  ctx: AuthContext,
+  branchId: string,
+  choice: string | null,
+) {
+  if (!choice) return null;
+  const invalid = () =>
+    new AppError(
+      "VALIDATION_FAILED",
+      "Select an active trainer for this branch.",
+      {
+        fields: {
+          trainerId: ["Check the trainer profile and branch in Staff."],
+        },
+      },
+    );
+  if (!choice.startsWith("staff:")) {
+    const profile = await tx.trainerProfile.findFirst({
+      where: { id: choice, status: "ACTIVE", membership: { status: "ACTIVE" } },
+      select: { id: true },
+    });
+    if (!profile) throw invalid();
+    return profile.id;
+  }
+  requirePermission(ctx, "staff.manage", { branchId });
+  requirePermission(ctx, "staff.view", { branchId });
+  const userId = choice.slice(6);
+  const staff = await tx.tenantMembership.findFirst({
+    where: { ...eligibleStaff(ctx, branchId), userId },
+    select: {
+      user: { select: { name: true } },
+      trainerProfile: { select: { id: true, status: true } },
+    },
+  });
+  if (
+    !staff ||
+    (staff.trainerProfile && staff.trainerProfile.status !== "ACTIVE")
+  )
+    throw invalid();
+  if (staff.trainerProfile) return staff.trainerProfile.id;
+  const displayName = staff.user.name.trim().slice(0, 80);
+  if (displayName.length < 2) throw invalid();
+  const trainer = await tx.trainerProfile.create({
+    data: {
+      tenantId: ctx.tenantId,
+      userId,
+      displayName,
+      visibleToMembers: false,
+    },
+  });
+  await recordAudit(tx, ctx, {
+    action: "trainer.profile_saved",
+    entityType: "TrainerProfile",
+    entityId: trainer.id,
+    after: { userId, displayName, visibleToMembers: false },
+  });
+  return trainer.id;
+}
+
 const optionalInt = (max: number) =>
   z.preprocess(
     (v) => (v === "" || v === undefined ? null : v),
@@ -194,7 +322,7 @@ export const templateSchema = z
     name: z.string().trim().min(2, "Give the class a name.").max(80),
     description: z.string().trim().max(1000).optional(),
     categoryId: optionalUuid,
-    trainerId: optionalUuid,
+    trainerId: trainerChoice,
     roomId: optionalUuid,
     capacity: z.coerce.number().int().positive("At least 1 place.").max(500),
     durationMinutes: z.coerce.number().int().min(10).max(480),
@@ -247,13 +375,10 @@ async function checkTemplateRefs(
   tx: TenantTransaction,
   input: z.infer<typeof templateSchema>,
 ) {
-  const [branch, category, trainer, room] = await inOrder([
+  const [branch, category, room] = await inOrder([
     tx.branch.findUnique({ where: { id: input.branchId } }),
     input.categoryId
       ? tx.classCategory.findUnique({ where: { id: input.categoryId } })
-      : Promise.resolve(null),
-    input.trainerId
-      ? tx.trainerProfile.findUnique({ where: { id: input.trainerId } })
       : Promise.resolve(null),
     input.roomId
       ? tx.room.findUnique({ where: { id: input.roomId } })
@@ -266,10 +391,6 @@ async function checkTemplateRefs(
   if (input.categoryId && (!category || category.status !== "ACTIVE"))
     throw new AppError("VALIDATION_FAILED", "Pick a category.", {
       fields: { categoryId: ["Pick a category."] },
-    });
-  if (input.trainerId && (!trainer || trainer.status !== "ACTIVE"))
-    throw new AppError("VALIDATION_FAILED", "Pick an active trainer.", {
-      fields: { trainerId: ["Pick an active trainer."] },
     });
   if (input.roomId && (!room || room.branchId !== input.branchId))
     throw new AppError("VALIDATION_FAILED", "Pick a room at this branch.", {
@@ -324,6 +445,12 @@ export async function createClassTemplate(
   const today = todayIn(ctx.timezone, now);
   return inTenant(deps, ctx, async (tx) => {
     await checkTemplateRefs(tx, input);
+    input.trainerId = await resolveClassTrainer(
+      tx,
+      ctx,
+      input.branchId,
+      input.trainerId,
+    );
     const template = await tx.classTemplate.create({
       data: {
         tenantId: ctx.tenantId,
@@ -376,6 +503,12 @@ export async function updateClassTemplate(
         "A class can't move to another branch. Archive it and create a new one there.",
       );
     await checkTemplateRefs(tx, input);
+    input.trainerId = await resolveClassTrainer(
+      tx,
+      ctx,
+      input.branchId,
+      input.trainerId,
+    );
     const template = await tx.classTemplate.update({
       where: { id: templateId },
       data: { ...templateData(input), version: { increment: 1 } },
@@ -843,7 +976,7 @@ const sessionSchema = z.object({
   branchId: z.uuid("Pick a branch."),
   name: z.string().trim().min(2, "Give the class a name.").max(80),
   categoryId: optionalUuid,
-  trainerId: optionalUuid,
+  trainerId: trainerChoice,
   roomId: optionalUuid,
   date: z.string().refine(isLocalDate, "Pick a date."),
   startTime: clock,
@@ -903,6 +1036,12 @@ export async function createClassSession(
       occurrenceCount: null,
       waitlistMax: null,
     });
+    input.trainerId = await resolveClassTrainer(
+      tx,
+      ctx,
+      input.branchId,
+      input.trainerId,
+    );
     const tz = await branchTimezone(tx, ctx.tenantId, input.branchId);
     const startsAt = localTimeToUtc(
       input.date,
@@ -966,7 +1105,7 @@ export async function createClassSession(
 }
 
 const editSessionSchema = z.object({
-  trainerId: optionalUuid,
+  trainerId: trainerChoice,
   roomId: optionalUuid,
   capacity: z.coerce.number().int().positive().max(500),
   ignoreConflicts: z
@@ -999,6 +1138,12 @@ export async function updateClassSession(
         `${session.bookedCount} people are booked; capacity can't go below that.`,
         { fields: { capacity: [`At least ${session.bookedCount}.`] } },
       );
+    input.trainerId = await resolveClassTrainer(
+      tx,
+      ctx,
+      session.branchId,
+      input.trainerId,
+    );
     const tz = await branchTimezone(tx, ctx.tenantId, session.branchId);
     const conflicts = await conflictsFor(tx, {
       id: session.id,

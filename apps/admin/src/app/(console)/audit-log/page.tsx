@@ -1,3 +1,5 @@
+import FilterForm from "next/form";
+import Link from "next/link";
 import { listPlatformAudit } from "@gym/core/platform";
 import { DataTable, EmptyState, PageHeader, Pagination } from "@gym/ui";
 import type { Metadata } from "next";
@@ -31,7 +33,7 @@ export default async function AuditPage({
         title="Platform audit log"
         description="Every operator action, newest first."
       />
-      <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
+      <FilterForm action="" className="mb-4 flex flex-wrap items-end gap-2">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="action" className="text-sm font-medium">
             Action
@@ -56,7 +58,7 @@ export default async function AuditPage({
         >
           Filter
         </button>
-      </form>
+      </FilterForm>
       <DataTable
         caption="Platform audit log"
         rows={log.rows}
@@ -89,12 +91,12 @@ export default async function AuditPage({
             hideOnMobile: true,
             cell: (r) =>
               r.tenantId ? (
-                <a
+                <Link
                   className="text-primary underline"
                   href={`/tenants/${r.tenantId}`}
                 >
                   View
-                </a>
+                </Link>
               ) : null,
           },
           {

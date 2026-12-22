@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listRefunds } from "@gym/core/payments";
 import {
@@ -61,7 +62,7 @@ export default async function RefundsPage({
       <Flash params={sp} />
       <div className="mb-4 flex flex-wrap gap-2 text-sm">
         {FILTERS.map((f) => (
-          <a
+          <Link
             key={f.value}
             className={`rounded-md border px-3 py-1.5 ${status === f.value ? "border-primary" : "border-border"}`}
             href={
@@ -71,7 +72,7 @@ export default async function RefundsPage({
             }
           >
             {f.label}
-          </a>
+          </Link>
         ))}
       </div>
       <DataTable
@@ -89,12 +90,12 @@ export default async function RefundsPage({
             key: "member",
             header: "Member",
             cell: (r) => (
-              <a
+              <Link
                 className="font-medium text-primary underline"
                 href={`/members/${r.member.id}?tab=billing`}
               >
                 {r.member.name}
-              </a>
+              </Link>
             ),
           },
           { key: "amount", header: "Amount", cell: (r) => inr(r.amountMinor) },

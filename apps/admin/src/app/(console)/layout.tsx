@@ -1,5 +1,6 @@
 import type { PlatformPermissionKey } from "@gym/core/platform";
-import { AppShell, Badge, Button, type NavItem } from "@gym/ui";
+import { DashboardShell } from "./dashboard-shell";
+import { Badge, Button, type NavItem } from "@gym/ui";
 import { headers } from "next/headers";
 import { services } from "@/lib/services";
 import { requireAdmin } from "@/lib/session";
@@ -80,7 +81,7 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
   const nav = NAV.filter((item) => ctx.permissions.has(item.permission));
 
   return (
-    <AppShell
+    <DashboardShell
       brand={`${services().brand} Platform`}
       subtitle="Platform operator console"
       nav={nav}
@@ -104,6 +105,6 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
       }
     >
       {children}
-    </AppShell>
+    </DashboardShell>
   );
 }

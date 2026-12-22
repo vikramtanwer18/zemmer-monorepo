@@ -222,6 +222,63 @@ describe("Meta client request shapes", () => {
       code: "NUMBER_NOT_IN_WABA",
     });
   });
+
+  it("verify reports Meta's send block with its reason (calling/SIP and LIMITED ignored)", async () => {
+    // The shape Meta returned for a live test account whose WABA had a payment-method problem.
+    const health = {
+      can_send_message: "BLOCKED",
+      entities: [
+        {
+          entity_type: "PHONE_NUMBER",
+          id: "2002",
+          can_send_message: "AVAILABLE",
+          errors: [
+            { error_code: 138024, error_description: "Calling cannot use SIP" },
+          ],
+        },
+        {
+          entity_type: "WABA",
+          id: "1001",
+          can_send_message: "BLOCKED",
+          errors: [
+            {
+              error_code: 141006,
+              error_description:
+                "There is an error with the payment method. This will block business initiated conversations.",
+              possible_solution:
+                "Please add a new payment method to the account.",
+            },
+          ],
+        },
+        {
+          entity_type: "BUSINESS",
+          id: "3003",
+          can_send_message: "LIMITED",
+          errors: [
+            {
+              error_code: 141010,
+              error_description:
+                "The Business has not passed business verification.",
+            },
+          ],
+        },
+      ],
+    };
+    const { calls, client } = stub([
+      { json: { display_phone_number: "+1 555", health_status: health } },
+      { json: { data: [{ id: "2002" }] } },
+      { json: { display_phone_number: "+1 555" } },
+      { json: { data: [{ id: "2002" }] } },
+    ]);
+    const blocked = await client.verify(creds);
+    expect(calls[0]!.url).toContain("health_status");
+    expect(blocked.canSend).toBe("BLOCKED");
+    expect(blocked.sendProblems).toEqual([
+      "There is an error with the payment method. This will block business initiated conversations. Please add a new payment method to the account. (Meta 141006, waba)",
+    ]);
+    const silent = await client.verify(creds);
+    expect(silent).toMatchObject({ canSend: null, sendProblems: [] });
+  });
 });
 
 describe("embedded signup", () => {

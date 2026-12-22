@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   allowedBranchIds,
   hasPermission,
@@ -141,12 +142,12 @@ export default async function StaffPage({ searchParams }: PageProps<"/staff">) {
               header: "Name",
               cell: (s) => (
                 <div className="flex flex-col">
-                  <a
+                  <Link
                     className="font-medium text-primary underline"
                     href={`/staff/${s.userId}`}
                   >
                     {s.name}
-                  </a>
+                  </Link>
                   <span className="text-xs text-muted">{s.email}</span>
                 </div>
               ),

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { getCrmSetup, listCaptureForms } from "@gym/core/crm";
 import { DataTable, EmptyState, PageHeader } from "@gym/ui";
@@ -44,12 +45,12 @@ export default async function FormsPage({
             key: "name",
             header: "Form",
             cell: (f) => (
-              <a
+              <Link
                 className="font-medium text-primary underline"
                 href={`/settings/crm/forms/${f.id}`}
               >
                 {f.name}
-              </a>
+              </Link>
             ),
           },
           { key: "branch", header: "Branch", cell: (f) => f.branch.name },

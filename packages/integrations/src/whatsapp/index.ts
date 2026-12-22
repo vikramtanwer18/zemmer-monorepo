@@ -3,6 +3,7 @@ export {
   classifyMetaError,
   exchangeEmbeddedSignupCode,
   GRAPH_VERSION,
+  healthOf,
   MetaWhatsAppClient,
   parseMetaWebhook,
   placeholders,

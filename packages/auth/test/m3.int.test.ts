@@ -20,6 +20,7 @@ import {
   cancelMyBooking,
   closeEndedSessions,
   createClassSession,
+  classTrainerChoices,
   createClassTemplate,
   joinMyWaitlist,
   listClassSessions,
@@ -642,6 +643,56 @@ describe("member pass and QR check-in (D-09)", () => {
 });
 
 describe("classes and bookings", () => {
+  it("offers active owners and trainers without profiles and creates a profile only on successful save", async () => {
+    const coach = await addStaff(A, "TRAINER", "new-class-coach@alpha.test");
+    const desk = await addStaff(A, "RECEPTIONIST", "class-desk@alpha.test");
+    const choices = async () =>
+      (await classTrainerChoices(deps, A.ctx)).map((t) => t.id);
+    const ownerChoice = "staff:" + A.ctx.userId;
+    const coachChoice = "staff:" + coach.userId;
+    expect(await choices()).toEqual(
+      expect.arrayContaining([ownerChoice, coachChoice]),
+    );
+    expect(await choices()).not.toContain("staff:" + desk.userId);
+    expect(await choices()).not.toContain("staff:" + B.ctx.userId);
+    const input = {
+      branchId: A.branchId,
+      name: "Owner mobility",
+      capacity: 8,
+      durationMinutes: 30,
+      startTime: "12:00",
+      trainerId: ownerChoice,
+    };
+    const { template } = await createClassTemplate(deps, A.ctx, {
+      ...input,
+      startDate: "2026-11-10",
+      byDays: [2],
+      occurrenceCount: 1,
+    });
+    expect(await choices()).toContain(template.trainerId);
+    expect(await choices()).not.toContain(ownerChoice);
+    const one = { ...input, date: "2026-11-12", trainerId: coachChoice };
+    await expectCode(
+      createClassSession(deps, A.ctx, { ...one, date: "2020-01-01" }),
+      "VALIDATION_FAILED",
+    );
+    expect(await choices()).toContain(coachChoice);
+    await expectCode(
+      createClassSession(deps, A.ctx, {
+        ...one,
+        trainerId: "staff:" + desk.userId,
+      }),
+      "VALIDATION_FAILED",
+    );
+    const session = await createClassSession(deps, A.ctx, one);
+    const again = await createClassSession(deps, A.ctx, {
+      ...one,
+      startTime: "13:00",
+    });
+    expect(session.trainerId).toBeTruthy();
+    expect(again.trainerId).toBe(session.trainerId);
+    expect(await choices()).toContain(session.trainerId);
+  });
   it("materializes a weekly template 8 weeks ahead and keeps booked sessions on change", async () => {
     const { template, created } = await createClassTemplate(deps, A.ctx, {
       branchId: A.branchId,

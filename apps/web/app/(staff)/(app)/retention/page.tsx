@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listTemplates } from "@gym/core/messaging";
 import {
@@ -118,7 +119,7 @@ export default async function RetentionPage({
       />
       <div className="mb-3 flex gap-3 text-sm">
         {["OPEN", "RESOLVED", "DISMISSED"].map((s) => (
-          <a
+          <Link
             key={s}
             href={`/retention?${new URLSearchParams({ ...(kind ? { kind } : {}), status: s })}`}
             className={
@@ -130,7 +131,7 @@ export default async function RetentionPage({
               : s === "RESOLVED"
                 ? "Resolved"
                 : "Dismissed"}
-          </a>
+          </Link>
         ))}
       </div>
       <DataTable
@@ -154,19 +155,19 @@ export default async function RetentionPage({
             cell: (f) => (
               <span className="flex flex-col">
                 {f.memberId ? (
-                  <a
+                  <Link
                     className="font-medium text-primary underline"
                     href={`/members/${f.memberId}`}
                   >
                     {f.name}
-                  </a>
+                  </Link>
                 ) : f.leadId ? (
-                  <a
+                  <Link
                     className="font-medium text-primary underline"
                     href={`/leads/${f.leadId}`}
                   >
                     {f.name}
-                  </a>
+                  </Link>
                 ) : (
                   f.name
                 )}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Badge, Button, ConfirmDialog, EmptyState } from "@gym/ui";
 import { cancelAppointmentAction, markAppointmentAction } from "./actions";
 
@@ -58,12 +59,12 @@ export function AppointmentList({
               <p className="font-medium">
                 {a.date} {a.startTime}–{a.endTime} ·{" "}
                 {linkMembers ? (
-                  <a
+                  <Link
                     className="text-primary underline"
                     href={`/members/${a.member.id}`}
                   >
                     {a.member.name}
-                  </a>
+                  </Link>
                 ) : (
                   a.member.name
                 )}

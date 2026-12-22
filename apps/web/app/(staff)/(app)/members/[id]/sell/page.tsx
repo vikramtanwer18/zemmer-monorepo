@@ -1,3 +1,5 @@
+import Link from "next/link";
+import FilterForm from "next/form";
 import { hasPermission } from "@gym/core/authz";
 import { leadsAwaitingSale } from "@gym/core/crm";
 import { isAppError } from "@gym/core/errors";
@@ -9,6 +11,7 @@ import { todayIn } from "@gym/core/time/dates";
 import {
   ActionForm,
   Alert,
+  Feedback,
   Breadcrumbs,
   Card,
   CardTitle,
@@ -101,24 +104,24 @@ export default async function SellPage({
       {lead && (
         <Alert tone="info" className="mb-4">
           From the lead{" "}
-          <a className="font-medium underline" href={`/leads/${lead.id}`}>
+          <Link className="font-medium underline" href={`/leads/${lead.id}`}>
             {lead.name}
-          </a>
+          </Link>
           : it is marked won when this membership is paid.
         </Alert>
       )}
       {plans.length === 0 ? (
         <Alert tone="warning">
           No plans are sold at this branch yet.{" "}
-          <a className="underline" href="/plans/new">
+          <Link className="underline" href="/plans/new">
             Create a plan
-          </a>
+          </Link>
           .
         </Alert>
       ) : (
         <div className="grid max-w-4xl grid-cols-1 gap-6 lg:grid-cols-2">
-          <form
-            method="get"
+          <FilterForm
+            action=""
             className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4"
           >
             <h2 className="font-semibold">1. Choose</h2>
@@ -167,9 +170,9 @@ export default async function SellPage({
               </button>
             </div>
             {lead && <input type="hidden" name="leadId" value={lead.id} />}
-          </form>
+          </FilterForm>
 
-          {error && <Alert tone="danger">{error}</Alert>}
+          {error && <Feedback tone="danger">{error}</Feedback>}
           {preview && (
             <Card>
               <CardTitle>2. Check and confirm</CardTitle>

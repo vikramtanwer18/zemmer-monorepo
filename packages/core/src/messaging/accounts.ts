@@ -309,6 +309,7 @@ export async function connectWhatsAppAccount(
           verifiedName: info.verifiedName,
           qualityRating: info.qualityRating,
           messagingLimit: info.messagingLimit,
+          lastError: sendBlockedMessage(info),
           accessTokenEnc: box.encrypt(input.accessToken),
           tokenLast4: input.accessToken.slice(-4),
           connectionMethod: input.method,
@@ -353,6 +354,19 @@ export async function connectWhatsAppAccount(
   return { id: account.id, displayPhone: account.displayPhone, sync };
 }
 
+/** Meta's reason when it blocks every send from this number (shown on the settings page). */
+export function sendBlockedMessage(info: {
+  canSend: string | null;
+  sendProblems: string[];
+}): string | null {
+  if (info.canSend !== "BLOCKED") return null;
+  const why = info.sendProblems.join(" ");
+  return `Meta is blocking messages from this number. ${why || "Open WhatsApp Manager to see why."}`.slice(
+    0,
+    1000,
+  );
+}
+
 function isUniqueViolation(err: unknown): boolean {
   const e = err as { code?: string; message?: string; meta?: unknown };
   return e?.code === "P2002" || /unique|duplicate key/i.test(e?.message ?? "");
@@ -366,11 +380,12 @@ export async function verifyWhatsAppAccount(deps: CoreDeps, ctx: AuthContext) {
     if (!a) throw new AppError("NOT_FOUND", "WhatsApp isn't connected.");
     return a;
   });
-  let result: { ok: true } | { ok: false; reason: string };
+  let result:
+    { ok: true; blocked: string | null } | { ok: false; reason: string };
   let info: Awaited<ReturnType<WhatsAppClient["verify"]>> | null = null;
   try {
     info = await clientOf(deps, row).verify(credentialsOf(deps, row));
-    result = { ok: true };
+    result = { ok: true, blocked: sendBlockedMessage(info) };
   } catch (err) {
     result = { ok: false, reason: friendlyMetaError(err).message };
   }
@@ -379,8 +394,9 @@ export async function verifyWhatsAppAccount(deps: CoreDeps, ctx: AuthContext) {
       where: { id: row.id },
       data: info
         ? {
+            // Still ACTIVE: the IDs and token are fine and Meta may lift the block any time.
             status: "ACTIVE",
-            lastError: null,
+            lastError: sendBlockedMessage(info),
             displayPhone: info.displayPhone,
             verifiedName: info.verifiedName,
             qualityRating: info.qualityRating,
@@ -392,7 +408,7 @@ export async function verifyWhatsAppAccount(deps: CoreDeps, ctx: AuthContext) {
       action: "whatsapp_account.verified",
       entityType: "WhatsAppAccount",
       entityId: row.id,
-      meta: { ok: result.ok },
+      meta: { ok: result.ok, blocked: result.ok ? !!result.blocked : null },
     });
   });
   return result;
@@ -530,7 +546,13 @@ export async function syncTemplates(
     );
     await tx.whatsAppAccount.update({
       where: { id: account.id },
-      data: { lastSyncedAt: now, lastError: null },
+      // Clears only an earlier sync failure; a "Meta is blocking…" note stays until the next check.
+      data: {
+        lastSyncedAt: now,
+        ...(account.lastError?.startsWith("Template sync:")
+          ? { lastError: null }
+          : {}),
+      },
     });
     return { ...result, skipped: false };
   });

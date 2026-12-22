@@ -287,7 +287,13 @@ export async function testSendCampaign(
     z.object({
       phones: z
         .string()
-        .transform((v) => v.split(/[,\s]+/).filter(Boolean))
+        // Commas, semicolons or new lines separate numbers; spaces stay inside one ("98765 43210").
+        .transform((v) =>
+          v
+            .split(/[,;\n]+/)
+            .map((p) => p.trim())
+            .filter(Boolean),
+        )
         .pipe(
           z
             .array(z.string())

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getPassStatus, memberAttendance } from "@gym/core/attendance";
 import {
   hasPermission,
@@ -307,12 +308,12 @@ export async function TrainingTab({
                   {b.invoice ? (
                     <>
                       {" · "}
-                      <a
+                      <Link
                         className="text-primary underline"
                         href={`/invoices/${b.invoice.id}`}
                       >
                         {b.invoice.number}
-                      </a>
+                      </Link>
                     </>
                   ) : null}
                 </p>

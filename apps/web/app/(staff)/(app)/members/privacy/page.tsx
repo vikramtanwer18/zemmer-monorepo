@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listDataRequests } from "@gym/core/members";
 import {
@@ -67,12 +68,12 @@ export default async function PrivacyRequestsPage({
                   Deleted member · {r.member.memberCode}
                 </span>
               ) : (
-                <a
+                <Link
                   className="font-medium text-primary underline"
                   href={`/members/${r.member.id}`}
                 >
                   {r.member.name}
-                </a>
+                </Link>
               ),
           },
           {

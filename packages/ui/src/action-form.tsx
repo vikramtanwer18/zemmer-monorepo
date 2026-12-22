@@ -10,10 +10,46 @@ import {
   type ReactNode,
 } from "react";
 import { useFormStatus } from "react-dom";
+import { ToastContext } from "./overlays";
 import { Alert } from "./layout";
 import { Button, type ButtonProps } from "./button";
 
-/** The shape every server action returns (see @gym/core/errors ActionResult). */
+/** Announce each action result once, with an inline fallback outside dashboards. */
+export function Feedback({
+  children,
+  tone = "success",
+  className,
+  event,
+}: {
+  children: string;
+  tone?: "success" | "danger" | "info";
+  className?: string;
+  event?: object;
+}) {
+  const show = useContext(ToastContext);
+  const last = useRef<{ message: string; tone: string; event?: object } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!show || !children) return;
+    const previous = last.current;
+    if (
+      previous?.message === children &&
+      previous.tone === tone &&
+      previous.event === event
+    )
+      return;
+    last.current = { message: children, tone, event };
+    show(children, tone);
+  }, [children, tone, show, event]);
+  const fallback = (
+    <Alert tone={tone} className={className}>
+      {children}
+    </Alert>
+  );
+  return show ? <noscript>{fallback}</noscript> : fallback;
+}
+
 export type FormActionResult =
   | { ok: true; message?: string; data?: unknown }
   | {
@@ -79,32 +115,37 @@ export function ActionForm({
   }, [state]);
 
   const message = state?.ok ? (state.message ?? successMessage) : undefined;
-  const hasFieldErrors =
-    state &&
-    !state.ok &&
-    state.error.fields &&
-    Object.keys(state.error.fields).length > 0;
+  const failure = state && !state.ok ? state.error : null;
+  const dashboard = useContext(ToastContext);
+  const details = dashboard
+    ? [
+        ...new Set(
+          Object.values(failure?.fields ?? {})
+            .flat()
+            .filter(Boolean),
+        ),
+      ].join("\n")
+    : "";
 
   return (
     <FormStateContext.Provider value={state}>
       <form
+        data-toast-validation={details ? "" : undefined}
         ref={formRef}
         action={formAction}
         className={className}
         noValidate
         {...props}
       >
-        {state && !state.ok && (
-          <Alert tone="danger" className="mb-4">
-            {hasFieldErrors && state.error.code === "VALIDATION_FAILED"
-              ? (state.error.fields?._?.[0] ?? state.error.message)
-              : state.error.message}
-          </Alert>
+        {failure && state && (
+          <Feedback event={state} tone="danger" className="mb-4">
+            {details || failure.message}
+          </Feedback>
         )}
-        {message && (
-          <Alert tone="success" className="mb-4">
+        {message && state && (
+          <Feedback event={state} className="mb-4">
             {message}
-          </Alert>
+          </Feedback>
         )}
         {children}
       </form>

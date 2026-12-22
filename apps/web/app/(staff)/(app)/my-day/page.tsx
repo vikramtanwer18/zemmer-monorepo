@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listMyClients, listPtAppointments, trainerDay } from "@gym/core/staff";
 import {
@@ -51,12 +52,12 @@ export default async function MyDayPage({
         title={`Hi, ${today.trainer.displayName}`}
         description={`${day(today.today)} · ${today.classes.length} class${today.classes.length === 1 ? "" : "es"}, ${today.pt.length} PT session${today.pt.length === 1 ? "" : "s"}`}
         actions={
-          <a
+          <Link
             className="text-sm text-primary underline"
             href={`/staff/${user.id}`}
           >
             My working hours
-          </a>
+          </Link>
         }
       />
       <Flash params={await searchParams} />
@@ -72,12 +73,12 @@ export default async function MyDayPage({
                   key={c.id}
                   className="flex items-center justify-between py-2"
                 >
-                  <a
+                  <Link
                     className="font-medium text-primary underline"
                     href={`/classes/${c.id}`}
                   >
                     {c.startTime} {c.name}
-                  </a>
+                  </Link>
                   <span className="text-muted">
                     {c.booked}/{c.capacity}
                     {c.room ? ` · ${c.room}` : ""}

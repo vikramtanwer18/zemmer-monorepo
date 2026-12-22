@@ -1,4 +1,4 @@
-import { Alert } from "@gym/ui";
+import { Feedback } from "@gym/ui";
 
 /** Shows ?notice= / ?error= left by a confirm-dialog action after its redirect. */
 export function Flash({
@@ -10,8 +10,8 @@ export function Flash({
   const error = typeof params.error === "string" ? params.error : null;
   if (!notice && !error) return null;
   return (
-    <Alert tone={error ? "danger" : "success"} className="mb-4">
-      {error ?? notice}
-    </Alert>
+    <Feedback tone={error ? "danger" : "success"} className="mb-4">
+      {error || notice || ""}
+    </Feedback>
   );
 }

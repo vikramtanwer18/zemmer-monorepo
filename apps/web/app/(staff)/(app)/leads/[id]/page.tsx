@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import {
   CALL_OUTCOMES,
@@ -206,12 +207,12 @@ export default async function LeadPage({
               </ConfirmDialog>
             )}
             {canConvert && lead.convertedMember && (
-              <a
+              <Link
                 className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-sm font-medium text-white"
                 href={`/members/${lead.convertedMember.id}/sell?leadId=${lead.id}`}
               >
                 Sell membership
-              </a>
+              </Link>
             )}
             {manage && (
               <ConfirmDialog
@@ -249,12 +250,12 @@ export default async function LeadPage({
       {lead.status === "WON" && lead.convertedMember && (
         <Alert tone="success" className="mb-4">
           Joined as{" "}
-          <a
+          <Link
             className="font-medium underline"
             href={`/members/${lead.convertedMember.id}`}
           >
             {lead.convertedMember.name} ({lead.convertedMember.memberCode})
-          </a>
+          </Link>
           .
         </Alert>
       )}
@@ -279,18 +280,22 @@ export default async function LeadPage({
         >
           {[
             ...lead.duplicates.leads.map((d) => (
-              <a key={d.id} className="mr-3 underline" href={`/leads/${d.id}`}>
+              <Link
+                key={d.id}
+                className="mr-3 underline"
+                href={`/leads/${d.id}`}
+              >
                 {d.name} (lead, {d.stage})
-              </a>
+              </Link>
             )),
             ...lead.duplicates.members.map((m) => (
-              <a
+              <Link
                 key={m.id}
                 className="mr-3 underline"
                 href={`/members/${m.id}`}
               >
                 {m.name} ({m.memberCode})
-              </a>
+              </Link>
             )),
           ]}
         </Alert>

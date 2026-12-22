@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button } from "@gym/ui";
+import { Feedback, Button } from "@gym/ui";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { confirmPhotoUploadAction, requestPhotoUploadAction } from "../actions";
@@ -97,7 +97,7 @@ export function PhotoUploader({
         <p className="text-xs text-muted">
           Shown to staff when the card is scanned.
         </p>
-        {error && <Alert tone="danger">{error}</Alert>}
+        {error && <Feedback tone="danger">{error}</Feedback>}
       </div>
     </div>
   );

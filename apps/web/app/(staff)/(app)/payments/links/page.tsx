@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { listPaymentLinks } from "@gym/core/payments";
 import { Badge, Button, DataTable, EmptyState, PageHeader } from "@gym/ui";
@@ -44,18 +45,18 @@ export default async function PaymentLinksPage({
       <PaymentsTabs current="/payments/links" />
       <Flash params={sp} />
       <div className="mb-4 flex gap-2 text-sm">
-        <a
+        <Link
           className={`rounded-md border px-3 py-1.5 ${status === "all" ? "border-primary" : "border-border"}`}
           href="/payments/links"
         >
           All
-        </a>
-        <a
+        </Link>
+        <Link
           className={`rounded-md border px-3 py-1.5 ${status === "open" ? "border-primary" : "border-border"}`}
           href="/payments/links?status=open"
         >
           Waiting for payment
-        </a>
+        </Link>
       </div>
       <DataTable
         caption="Payment links"
@@ -72,12 +73,12 @@ export default async function PaymentLinksPage({
             key: "member",
             header: "Member",
             cell: (l) => (
-              <a
+              <Link
                 className="font-medium text-primary underline"
                 href={`/members/${l.member.id}?tab=billing`}
               >
                 {l.member.name}
-              </a>
+              </Link>
             ),
           },
           {

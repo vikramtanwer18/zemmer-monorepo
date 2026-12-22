@@ -8,6 +8,7 @@ import {
 import {
   ActionForm,
   Alert,
+  Feedback,
   Badge,
   Card,
   CardTitle,
@@ -122,14 +123,14 @@ export default async function TenantPage({
         }
       />
       {typeof sp.notice === "string" && (
-        <Alert tone="success" className="mb-4">
+        <Feedback tone="success" className="mb-4">
           {sp.notice}
-        </Alert>
+        </Feedback>
       )}
       {typeof sp.error === "string" && (
-        <Alert tone="danger" className="mb-4">
+        <Feedback tone="danger" className="mb-4">
           {sp.error}
-        </Alert>
+        </Feedback>
       )}
       {tenant.statusReason && (
         <Alert tone="warning" className="mb-4" title="Status reason">

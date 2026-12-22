@@ -39,6 +39,8 @@
     "./messaging": "./src/messaging/index.ts",
     "./growth": "./src/growth/index.ts",
     "./automation": "./src/automation/index.ts",
+    "./automation/definition": "./src/automation/definition.ts",
+    "./messaging/variables": "./src/messaging/variables.ts",
     "./retention": "./src/retention/index.ts",
     "./fitness": "./src/fitness/index.ts",
     "./nutrition": "./src/nutrition/index.ts",

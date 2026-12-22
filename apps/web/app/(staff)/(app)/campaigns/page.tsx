@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listSendableCampaigns } from "@gym/core/growth";
 import { Badge, Button, DataTable, EmptyState, PageHeader } from "@gym/ui";
@@ -45,12 +46,12 @@ export default async function CampaignsPage({
             key: "name",
             header: "Campaign",
             cell: (r) => (
-              <a href={`/campaigns/${r.id}`} className="flex flex-col">
+              <Link href={`/campaigns/${r.id}`} className="flex flex-col">
                 <span className="font-medium text-primary underline">
                   {r.name}
                 </span>
                 <code className="text-xs text-muted">{r.code}</code>
-              </a>
+              </Link>
             ),
           },
           {

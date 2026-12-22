@@ -1,3 +1,4 @@
+import FilterForm from "next/form";
 import { hasPermission } from "@gym/core/authz";
 import { attributionReport, trialToMemberRate } from "@gym/core/crm";
 import { Alert, DataTable, EmptyState, PageHeader, StatCard } from "@gym/ui";
@@ -41,8 +42,8 @@ export default async function LeadReportsPage({
         description={`Leads that arrived ${day(report.filters.from)} – ${day(report.filters.to)} (to not included), and what they did next.`}
       />
       <LeadsTabs current="/leads/reports" />
-      <form
-        method="get"
+      <FilterForm
+        action=""
         className="mb-4 flex flex-wrap items-end gap-2 text-sm"
       >
         <label className="flex flex-col gap-1.5 font-medium">
@@ -104,7 +105,7 @@ export default async function LeadReportsPage({
         >
           Show
         </button>
-      </form>
+      </FilterForm>
       {report.inProgress && (
         <Alert tone="info" className="mb-4">
           In progress: leads from this period can still join (conversion is

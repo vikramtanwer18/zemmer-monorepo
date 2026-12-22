@@ -11,7 +11,7 @@ import { useFieldError } from "./action-form";
 import { cn } from "./cn";
 
 const controlClass =
-  "w-full rounded-md border border-border bg-surface px-3 text-sm text-foreground placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60";
+  "min-w-0 max-w-full w-full rounded-md border border-border bg-surface px-3 text-sm text-foreground placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60";
 
 function useFieldIds(id: string | undefined, hint?: string, error?: string) {
   const generatedId = useId();
@@ -31,6 +31,7 @@ function FieldShell({
   hintId,
   error,
   errorId,
+  actionError,
   required,
   children,
 }: {
@@ -40,12 +41,16 @@ function FieldShell({
   hintId: string;
   error?: string;
   errorId: string;
+  actionError: boolean;
   required?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-sm font-medium text-foreground">
+    <div data-field="" className="flex min-w-0 flex-col gap-1.5">
+      <label
+        htmlFor={inputId}
+        className="break-words text-sm font-medium text-foreground"
+      >
         {label}
         {required && (
           <span aria-hidden="true" className="ml-0.5 text-danger">
@@ -53,17 +58,24 @@ function FieldShell({
           </span>
         )}
       </label>
-      {children}
-      {hint && !error && (
-        <p id={hintId} className="text-xs text-muted">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p id={errorId} role="alert" className="text-xs text-danger">
-          {error}
-        </p>
-      )}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        {children}
+        {hint && !error && (
+          <p id={hintId} className="text-xs text-muted">
+            {hint}
+          </p>
+        )}
+        {error && (
+          <p
+            id={errorId}
+            data-action-error={actionError || undefined}
+            role="alert"
+            className="text-xs text-danger"
+          >
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -94,6 +106,7 @@ export function FormField({
       label={label}
       hint={hint}
       error={shown}
+      actionError={!!formError && !error}
       required={required}
       {...ids}
     >
@@ -144,6 +157,7 @@ export function SelectField({
       label={label}
       hint={hint}
       error={shown}
+      actionError={!!formError && !error}
       required={required}
       {...ids}
     >
@@ -196,6 +210,7 @@ export function TextareaField({
       label={label}
       hint={hint}
       error={shown}
+      actionError={!!formError && !error}
       required={required}
       {...ids}
     >
@@ -237,13 +252,13 @@ export function CheckboxField({
   const inputId = id ?? generatedId;
   const formError = useFieldError(name);
   return (
-    <div className={cn("flex items-start gap-3", className)}>
+    <div className={cn("flex min-w-0 items-start gap-2", className)}>
       <input
         id={inputId}
         name={name}
         type="checkbox"
         aria-describedby={hint ? `${inputId}-hint` : undefined}
-        className="mt-0.5 size-4 rounded border-border accent-primary"
+        className="mt-0.5 size-4 shrink-0 rounded border-border accent-primary"
         {...props}
       />
       <div className="flex flex-col gap-0.5">

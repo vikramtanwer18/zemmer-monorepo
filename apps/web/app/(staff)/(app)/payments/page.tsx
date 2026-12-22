@@ -1,3 +1,5 @@
+import FilterForm from "next/form";
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listPayments } from "@gym/core/billing";
 import { startOfDayUtc } from "@gym/core/time/dates";
@@ -51,7 +53,7 @@ export default async function PaymentsPage({
       />
       <PaymentsTabs current="/payments" />
       <Flash params={sp} />
-      <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
+      <FilterForm action="" className="mb-4 flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           From
           <input
@@ -76,7 +78,7 @@ export default async function PaymentsPage({
         >
           Filter
         </button>
-      </form>
+      </FilterForm>
       <DataTable
         caption="Payments"
         rows={result.rows}
@@ -88,12 +90,12 @@ export default async function PaymentsPage({
             key: "member",
             header: "Member",
             cell: (p) => (
-              <a
+              <Link
                 className="text-primary underline"
                 href={`/members/${p.memberId}?tab=billing`}
               >
                 {p.member.firstName} {p.member.lastName ?? ""}
-              </a>
+              </Link>
             ),
           },
           {
@@ -132,12 +134,12 @@ export default async function PaymentsPage({
             cell: (p) =>
               p.status === "SUCCEEDED" && canRefund ? (
                 <span className="flex gap-1">
-                  <a
+                  <Link
                     className="text-sm text-primary underline"
                     href={`/payments/${p.id}/refund`}
                   >
                     Refund
-                  </a>
+                  </Link>
                   {canVoid && p.method !== "ONLINE" && (
                     <ConfirmDialog
                       trigger="Void"

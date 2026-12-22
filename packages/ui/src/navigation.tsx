@@ -1,3 +1,4 @@
+import { RouterLink } from "./router-link";
 import {
   AlertOctagon,
   CalendarDays,
@@ -29,12 +30,12 @@ export function Breadcrumbs({
               className="flex items-center gap-1"
             >
               {item.href && !last ? (
-                <a
+                <RouterLink
                   href={item.href}
                   className="text-primary underline-offset-2 hover:underline"
                 >
                   {item.label}
-                </a>
+                </RouterLink>
               ) : (
                 <span
                   aria-current={last ? "page" : undefined}
@@ -105,7 +106,7 @@ export function MobileTabBar({
           const active = currentPath === item.href;
           return (
             <li key={item.href} className="flex-1">
-              <a
+              <RouterLink
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
@@ -115,7 +116,7 @@ export function MobileTabBar({
               >
                 <Icon aria-hidden="true" className="size-5" />
                 {item.label}
-              </a>
+              </RouterLink>
             </li>
           );
         })}

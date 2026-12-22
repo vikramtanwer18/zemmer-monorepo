@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   isTenantWritable,
   permissionSet,
@@ -7,7 +8,8 @@ import { isFeatureEnabled, type BooleanFeature } from "@gym/core/entitlements";
 import { listMyNotifications } from "@gym/core/notifications";
 import { announcementsForTenant } from "@gym/core/saas-billing";
 import { entitlementsFor, listMyTenants } from "@gym/core/tenancy";
-import { Alert, AppShell, Button, type NavItem } from "@gym/ui";
+import { DashboardShell } from "./dashboard-shell";
+import { Alert, Button, type NavItem } from "@gym/ui";
 import { headers } from "next/headers";
 import { services } from "@/lib/services";
 import { requireReady } from "@/lib/session";
@@ -236,9 +238,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             ? `Changes turn off in ${daysUntil(sub.graceEndsAt)} day${daysUntil(sub.graceEndsAt) === 1 ? "" : "s"} unless the payment goes through. `
             : "Razorpay will try again. "}
           {permissions.has("subscription.manage") ? (
-            <a className="font-medium underline" href="/settings/plan">
+            <Link className="font-medium underline" href="/settings/plan">
               Check billing
-            </a>
+            </Link>
           ) : (
             "Please tell the gym owner."
           )}
@@ -248,9 +250,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         sub?.status === "SUSPENDED" &&
         permissions.has("subscription.manage") && (
           <Alert tone="info">
-            <a className="font-medium underline" href="/settings/plan">
+            <Link className="font-medium underline" href="/settings/plan">
               Pick a plan and pay
-            </a>{" "}
+            </Link>{" "}
             to switch everything back on.
           </Alert>
         )}
@@ -283,7 +285,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   );
 
   return (
-    <AppShell
+    <DashboardShell
       brand={services().brand}
       subtitle={access.tenant.displayName}
       nav={nav}
@@ -295,9 +297,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             {access.tenant.displayName}
           </span>
           {tenants.length > 1 && (
-            <a href="/select-tenant" className="text-xs text-primary underline">
+            <Link
+              href="/select-tenant"
+              className="text-xs text-primary underline"
+            >
               Switch gym
-            </a>
+            </Link>
           )}
           {branchOptions.length > 0 && (
             <BranchSwitcher
@@ -314,7 +319,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       }
       headerEnd={
         <>
-          <a
+          <Link
             href="/notifications"
             aria-label={
               unread ? `Notifications, ${unread} unread` : "Notifications"
@@ -330,7 +335,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
                 {unread > 9 ? "9+" : unread}
               </span>
             )}
-          </a>
+          </Link>
           <span className="hidden text-sm text-muted md:inline">
             {user.name}
           </span>
@@ -343,6 +348,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       }
     >
       {children}
-    </AppShell>
+    </DashboardShell>
   );
 }

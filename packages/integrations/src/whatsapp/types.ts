@@ -16,6 +16,13 @@ export type PhoneNumberInfo = {
   qualityRating: string | null;
   /** e.g. TIER_250, TIER_1K (field name changed in 2025; both read) */
   messagingLimit: string | null;
+  /**
+   * Meta's `health_status.can_send_message` for the number (AVAILABLE, LIMITED, BLOCKED), null
+   * when Meta didn't say. BLOCKED means every send fails (e.g. a WABA payment-method problem).
+   */
+  canSend: string | null;
+  /** Why sending is blocked, in Meta's words with its suggested fix. Empty unless BLOCKED. */
+  sendProblems: string[];
 };
 
 export type ProviderTemplate = {

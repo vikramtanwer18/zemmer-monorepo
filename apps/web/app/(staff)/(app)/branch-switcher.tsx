@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useRef } from "react";
 import { selectBranchAction } from "./actions";
 
@@ -15,6 +16,7 @@ export function BranchSwitcher({
   branches: { id: string; label: string }[];
   back: string;
 }) {
+  const pathname = usePathname();
   const formRef = useRef<HTMLFormElement>(null);
   return (
     <form
@@ -22,7 +24,7 @@ export function BranchSwitcher({
       action={selectBranchAction}
       className="flex items-center gap-2"
     >
-      <input type="hidden" name="back" value={back} />
+      <input type="hidden" name="back" value={pathname ?? back} />
       <label htmlFor="branch-switcher" className="sr-only">
         Current branch
       </label>

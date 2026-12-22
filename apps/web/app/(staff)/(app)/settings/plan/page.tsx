@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { getMyBilling, refreshMySubscription } from "@gym/core/saas-billing";
 import { getTenantOverview } from "@gym/core/tenancy";
@@ -194,14 +195,14 @@ export default async function PlanPage({
           </h2>
           <nav aria-label="Billing cycle" className="flex gap-1 text-sm">
             {CYCLES.map((c) => (
-              <a
+              <Link
                 key={c.value}
                 href={`/settings/plan?cycle=${c.value}`}
                 aria-current={cycle === c.value ? "true" : undefined}
                 className={`rounded-md border px-3 py-1.5 ${cycle === c.value ? "border-primary font-medium" : "border-border"}`}
               >
                 {c.label}
-              </a>
+              </Link>
             ))}
           </nav>
         </div>

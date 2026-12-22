@@ -3,6 +3,8 @@ import { recordPayment } from "@gym/core/billing";
 import { convertLead, ensureCrmDefaults } from "@gym/core/crm";
 import { createSecretBox } from "@gym/core/crypto";
 import {
+  archiveAnnouncement,
+  listRedemptions,
   decidePerk,
   ENGAGEMENT_EVENT_HANDLER,
   joinChallenge,
@@ -16,9 +18,11 @@ import {
   requestPerk,
   saveChallenge,
   savePerk,
+  notifyChallengeMembers,
   setChallengeStatus,
   submitReferral,
 } from "@gym/core/engagement";
+import { setNotificationPreference } from "@gym/core/notifications";
 import { noEntitlementCache } from "@gym/core/entitlements";
 import { isAppError, type ErrorCode } from "@gym/core/errors";
 import { dispatchEvent } from "@gym/core/events";
@@ -688,6 +692,57 @@ describe("streaks, points, milestones", () => {
 });
 
 describe("challenges", () => {
+  it("targets only eligible branch members and blocks invites after cancellation", async () => {
+    const branch = await withTenant(app, A.tenantId, (tx) =>
+      tx.branch.create({
+        data: {
+          tenantId: A.tenantId,
+          name: "West Gym",
+          code: "WEST",
+          stateCode: "08",
+        },
+      }),
+    );
+    const eligible = await appMember(A, "West");
+    const muted = await appMember(A, "Quiet");
+    const outside = await appMember(A, "Outside");
+    await withTenant(app, A.tenantId, (tx) =>
+      tx.memberProfile.updateMany({
+        where: { id: { in: [eligible.id, muted.id] } },
+        data: { homeBranchId: branch.id },
+      }),
+    );
+    await setNotificationPreference(
+      app,
+      A.tenantId,
+      muted.mctx.userId,
+      "engagement.challenge",
+      "IN_APP",
+      false,
+    );
+    const c = await saveChallenge(deps, A.ctx, null, {
+      name: "West workouts",
+      branchId: branch.id,
+      metric: "WORKOUTS",
+      target: 1,
+      startsOn: "2099-01-01",
+      endsOn: "2099-01-07",
+    });
+    expect(await setChallengeStatus(deps, A.ctx, c.id, "ACTIVE")).toEqual({
+      notified: 1,
+    });
+    const invites = await withTenant(app, A.tenantId, (tx) =>
+      tx.notification.findMany({
+        where: { dedupeKey: { startsWith: "challenge-invite:" + c.id + ":" } },
+      }),
+    );
+    expect(invites.map((n) => n.userId)).toEqual([eligible.mctx.userId]);
+    expect(
+      (await myChallenges(deps, outside.mctx)).map((r) => r.id),
+    ).not.toContain(c.id);
+    await setChallengeStatus(deps, A.ctx, c.id, "CANCELLED");
+    await expectCode(notifyChallengeMembers(deps, A.ctx, c.id), "CONFLICT");
+  });
   it("opt-in, progress by distinct days, completion points once, leaderboard by chosen names", async () => {
     const m1 = await appMember(A, "Ria");
     const m2 = await appMember(A, "Sam");
@@ -716,7 +771,29 @@ describe("challenges", () => {
       }),
       "NOT_FOUND",
     ); // still a draft
+    const invites = () =>
+      withTenant(app, A.tenantId, (tx) =>
+        tx.notification.findMany({
+          where: {
+            userId: m1.mctx.userId,
+            dedupeKey: "challenge-invite:" + c.id + ":" + m1.mctx.userId,
+          },
+        }),
+      );
+    expect(await invites()).toHaveLength(0);
     await setChallengeStatus(deps, A.ctx, c.id, "ACTIVE");
+    expect(await invites()).toMatchObject([
+      {
+        channel: "IN_APP",
+        status: "SENT",
+        link: "/m/rewards",
+        title: "New challenge: 3 visits",
+      },
+    ]);
+    expect(await notifyChallengeMembers(deps, A.ctx, c.id)).toEqual({
+      notified: 0,
+    });
+    expect(await invites()).toHaveLength(1);
     await joinChallenge(deps, m1.mctx, c.id, {
       displayName: "Rocket",
       showOnBoard: "on",
@@ -798,6 +875,15 @@ describe("rewards", () => {
       decidePerk(deps, desk, req.id, { fulfil: true }),
       "CONFLICT",
     );
+    const next = await requestPerk(deps, m.mctx, perk.id);
+    expect((await listRedemptions(deps, desk)).map((r) => r.id)).toContain(
+      next.id,
+    );
+    await decidePerk(deps, desk, next.id, { fulfil: true });
+    expect(
+      (await listRedemptions(deps, desk, "FULFILLED")).map((r) => r.id),
+    ).toContain(next.id);
+    expect((await myRewards(deps, m.mctx)).balance).toBe(50);
     const trainer = await addStaff(A, "TRAINER");
     await expectCode(
       decidePerk(deps, trainer, req.id, { fulfil: true }),
@@ -891,6 +977,27 @@ describe("referrals", () => {
 });
 
 describe("announcements", () => {
+  it("plan announcements only appear for the selected membership", async () => {
+    const included = await appMember(A, "Plan");
+    const excluded = await appMember(A, "Other");
+    await sellMembership(deps, A.ctx, {
+      memberId: included.id,
+      planId: plan.id,
+      payment: { method: "CASH", amountMinor: 100000 },
+    });
+    const post = await publishAnnouncement(deps, A.ctx, {
+      title: "Plan event",
+      body: "Welcome to the event.",
+      audience: "PLAN",
+      planId: plan.id,
+    });
+    expect(
+      (await myFeed(deps, included.mctx)).announcements.map((a) => a.id),
+    ).toContain(post.id);
+    expect(
+      (await myFeed(deps, excluded.mctx)).announcements.map((a) => a.id),
+    ).not.toContain(post.id);
+  });
   it("branch announcements reach only that branch's members (feed + in-app)", async () => {
     const east = await withTenant(app, A.tenantId, (tx) =>
       tx.branch.create({
@@ -910,6 +1017,15 @@ describe("announcements", () => {
         data: { homeBranchId: east.id },
       }),
     );
+    const muted = await appMember(A, "Muted");
+    await setNotificationPreference(
+      app,
+      A.tenantId,
+      muted.mctx.userId,
+      "engagement.announcement",
+      "IN_APP",
+      false,
+    );
     const r = await publishAnnouncement(deps, A.ctx, {
       title: "Pool closed Sunday",
       body: "Maintenance work.",
@@ -917,12 +1033,48 @@ describe("announcements", () => {
       branchId: A.branchId,
     });
     expect(r.notified).toBeGreaterThanOrEqual(1);
+    const invites = await withTenant(app, A.tenantId, (tx) =>
+      tx.notification.findMany({
+        where: {
+          dedupeKey: { startsWith: "announcement:" + r.id + ":" },
+          channel: "IN_APP",
+          status: "SENT",
+        },
+      }),
+    );
+    expect(invites).toHaveLength(r.notified);
+    expect(invites.map((n) => n.userId)).not.toContain(muted.mctx.userId);
+    expect(
+      (await myFeed(deps, muted.mctx)).announcements.map((a) => a.id),
+    ).toContain(r.id);
+    expect(invites.map((n) => n.userId)).toContain(here.mctx.userId);
+    expect(invites.map((n) => n.userId)).not.toContain(there.mctx.userId);
     expect(
       (await myFeed(deps, here.mctx)).announcements.map((a) => a.title),
     ).toContain("Pool closed Sunday");
     expect(
       (await myFeed(deps, there.mctx)).announcements.map((a) => a.title),
     ).not.toContain("Pool closed Sunday");
+    await archiveAnnouncement(deps, A.ctx, r.id);
+    expect(
+      (await myFeed(deps, here.mctx)).announcements.map((a) => a.id),
+    ).not.toContain(r.id);
+    const post = await publishAnnouncement(
+      deps,
+      { ...A.ctx, timezone: "Asia/Kolkata" },
+      {
+        title: "Hours",
+        body: "Opening times",
+        audience: "ALL",
+        expiresAt: "2099-01-01",
+      },
+    );
+    const feedAt = async (instant: string) =>
+      (
+        await myFeed({ ...deps, now: () => new Date(instant) }, here.mctx)
+      ).announcements.map((a) => a.id);
+    expect(await feedAt("2099-01-01T18:29:59Z")).toContain(post.id);
+    expect(await feedAt("2099-01-01T18:30:00Z")).not.toContain(post.id);
     const desk = await addStaff(A, "RECEPTIONIST");
     await expectCode(
       publishAnnouncement(deps, desk, { title: "x x x", body: "y y y" }),

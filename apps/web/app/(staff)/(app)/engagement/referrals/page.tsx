@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { listReferrals } from "@gym/core/engagement";
 import { Badge, DataTable, EmptyState, PageHeader } from "@gym/ui";
@@ -53,14 +54,14 @@ export default async function ReferralsPage() {
             key: "who",
             header: "Referred by",
             cell: (r) => (
-              <a
+              <Link
                 className="text-primary underline"
                 href={`/members/${r.referrer.id}`}
               >
                 {[r.referrer.firstName, r.referrer.lastName]
                   .filter(Boolean)
                   .join(" ")}
-              </a>
+              </Link>
             ),
           },
           {
@@ -68,14 +69,14 @@ export default async function ReferralsPage() {
             header: "Friend",
             cell: (r) =>
               r.lead ? (
-                <a
+                <Link
                   className="text-primary underline"
                   href={`/leads/${r.lead.id}`}
                 >
                   {[r.lead.firstName, r.lead.lastName]
                     .filter(Boolean)
                     .join(" ")}
-                </a>
+                </Link>
               ) : (
                 "—"
               ),

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listPlans } from "@gym/core/plans";
 import {
@@ -65,12 +66,12 @@ export default async function PlansPage({ searchParams }: PageProps<"/plans">) {
             cell: (p) => (
               <div className="flex flex-col">
                 {canManage && p.status === "ACTIVE" ? (
-                  <a
+                  <Link
                     className="font-medium text-primary underline"
                     href={`/plans/${p.id}`}
                   >
                     {p.name}
-                  </a>
+                  </Link>
                 ) : (
                   <span className="font-medium">{p.name}</span>
                 )}

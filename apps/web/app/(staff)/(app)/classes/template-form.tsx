@@ -63,11 +63,16 @@ export function TemplateForm({
   const days = new Set(values.byDays ?? []);
   const codes = new Set(values.eligiblePlanCodes ?? []);
   return (
-    <ActionForm action={action} className="flex max-w-3xl flex-col gap-6">
+    <ActionForm
+      action={action}
+      className="flex w-full min-w-0 max-w-4xl flex-col gap-5"
+    >
       {values.id && <input type="hidden" name="templateId" value={values.id} />}
-      <fieldset className="flex flex-col gap-4">
-        <legend className="mb-2 text-sm font-semibold">Class</legend>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <fieldset className="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5 space-y-4">
+        <legend className="float-left w-full text-base font-semibold">
+          Class
+        </legend>
+        <div className="clear-both grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField
             label="Name"
             name="name"
@@ -103,6 +108,13 @@ export function TemplateForm({
             name="trainerId"
             defaultValue={values.trainerId ?? ""}
             placeholder="No trainer yet"
+            hint={
+              options.trainers.some((t) => t.id.startsWith("staff:"))
+                ? "Selecting a staff member creates their trainer profile when you save. Manage working hours and member visibility in Staff."
+                : options.trainers.length === 0
+                  ? "No active trainers. Check accepted invitations and active trainer profiles in Staff."
+                  : undefined
+            }
             options={options.trainers.map((t) => ({
               value: t.id,
               label: t.displayName,
@@ -135,9 +147,11 @@ export function TemplateForm({
         />
       </fieldset>
 
-      <fieldset className="flex flex-col gap-4">
-        <legend className="mb-2 text-sm font-semibold">When</legend>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <fieldset className="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5 space-y-4">
+        <legend className="float-left w-full text-base font-semibold">
+          When
+        </legend>
+        <div className="clear-both grid grid-cols-1 gap-4 sm:grid-cols-3">
           {oneOff ? (
             <FormField label="Date" name="date" type="date" required />
           ) : (
@@ -175,11 +189,11 @@ export function TemplateForm({
               <span id="days-label" className="text-sm font-medium">
                 Repeats on
               </span>
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-2">
                 {DAYS.map((label, i) => (
                   <label
                     key={label}
-                    className="flex items-center gap-1.5 text-sm"
+                    className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm has-checked:border-primary has-checked:bg-primary/5 has-checked:text-primary"
                   >
                     <input
                       type="checkbox"
@@ -193,7 +207,7 @@ export function TemplateForm({
                 ))}
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="clear-both grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField
                 label="Ends on (optional)"
                 name="untilDate"
@@ -213,9 +227,11 @@ export function TemplateForm({
         )}
       </fieldset>
 
-      <fieldset className="flex flex-col gap-4">
-        <legend className="mb-2 text-sm font-semibold">Booking rules</legend>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <fieldset className="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5 space-y-4">
+        <legend className="float-left w-full text-base font-semibold">
+          Booking rules
+        </legend>
+        <div className="clear-both grid grid-cols-1 gap-4 sm:grid-cols-3">
           <FormField
             label="Booking opens (hours before)"
             name="bookingOpensHours"
@@ -231,7 +247,7 @@ export function TemplateForm({
             defaultValue={values.bookingClosesMinutes ?? 0}
           />
           <FormField
-            label="Free cancellation until (minutes before)"
+            label="Cancel free (minutes before)"
             name="cancelCutoffMinutes"
             type="number"
             min={0}
@@ -239,7 +255,7 @@ export function TemplateForm({
             hint="Later cancellations are 'late' and keep the class credit."
           />
         </div>
-        <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
           <CheckboxField
             name="waitlistEnabled"
             label="Waitlist when full (members move up automatically)"
@@ -265,11 +281,11 @@ export function TemplateForm({
               Only these plans may book (none ticked = any plan that includes
               classes)
             </span>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2">
               {options.planCodes.map((p) => (
                 <label
                   key={p.code}
-                  className="flex items-center gap-1.5 text-sm"
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm has-checked:border-primary has-checked:bg-primary/5 has-checked:text-primary"
                 >
                   <input
                     type="checkbox"

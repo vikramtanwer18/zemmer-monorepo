@@ -1,6 +1,7 @@
 "use client";
 
-import { Alert, Badge } from "@gym/ui";
+import Link from "next/link";
+import { Feedback, Badge } from "@gym/ui";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { moveLeadFromBoard } from "../actions";
@@ -48,9 +49,9 @@ export function Board({
   return (
     <>
       {error && (
-        <Alert tone="danger" className="mb-3">
+        <Feedback tone="danger" className="mb-3">
           {error}
-        </Alert>
+        </Feedback>
       )}
       <div
         className="-mx-4 overflow-x-auto px-4 pb-4 sm:mx-0 sm:px-0"
@@ -97,12 +98,12 @@ export function Board({
                     onDragEnd={() => setDragging(null)}
                     className={`rounded-md border border-border bg-background p-2 text-sm ${canMove && col.movable ? "cursor-grab" : ""}`}
                   >
-                    <a
+                    <Link
                       href={`/leads/${lead.id}`}
                       className="font-medium text-primary underline"
                     >
                       {lead.name}
-                    </a>
+                    </Link>
                     <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted">
                       <span>{lead.owner ?? "Nobody"}</span>
                       <span className="flex items-center gap-1">

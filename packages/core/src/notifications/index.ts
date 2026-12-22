@@ -37,6 +37,7 @@ export type TemplateKey =
   | "fitness.plan_assigned"
   | "fitness.feedback"
   | "engagement.announcement"
+  | "engagement.challenge"
   | "engagement.achievement"
   | "rewards.perk_update";
 
@@ -244,6 +245,13 @@ export const TEMPLATES: Record<TemplateKey, TemplateDef> = {
     title: "{{title}}",
     subject: "{{gym}}: {{title}}",
     body: "{{body}}",
+  },
+  "engagement.challenge": {
+    category: "SERVICE",
+    required: false,
+    title: "New challenge: {{name}}",
+    subject: "New challenge: {{name}}",
+    body: "Complete {{target}} {{metric}} from {{start}} to {{end}}. Open Rewards to join.",
   },
   "engagement.achievement": {
     category: "SERVICE",

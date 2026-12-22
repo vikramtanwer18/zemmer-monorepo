@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import {
   listInvoices,
@@ -785,12 +786,12 @@ async function BillingTab({
               key: "number",
               header: "Number",
               cell: (i) => (
-                <a
+                <Link
                   className="font-medium text-primary underline"
                   href={`/invoices/${i.id}`}
                 >
                   {i.number}
-                </a>
+                </Link>
               ),
             },
             { key: "date", header: "Date", cell: (i) => day(i.issueDate) },

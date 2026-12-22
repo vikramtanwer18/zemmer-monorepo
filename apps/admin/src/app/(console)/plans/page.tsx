@@ -2,7 +2,7 @@ import { minorToMajorString } from "@gym/core/money";
 import { listPlans } from "@gym/core/platform";
 import {
   ActionForm,
-  Alert,
+  Feedback,
   Badge,
   ConfirmDialog,
   FormField,
@@ -128,14 +128,14 @@ export default async function PlansPage({ searchParams }: PageProps<"/plans">) {
         description="Plans are versioned: to change a live plan, create a new version, edit the draft, then publish it. Existing subscribers stay on their version."
       />
       {typeof sp.notice === "string" && (
-        <Alert tone="success" className="mb-4">
+        <Feedback tone="success" className="mb-4">
           {sp.notice}
-        </Alert>
+        </Feedback>
       )}
       {typeof sp.error === "string" && (
-        <Alert tone="danger" className="mb-4">
+        <Feedback tone="danger" className="mb-4">
           {sp.error}
-        </Alert>
+        </Feedback>
       )}
 
       <div className="flex flex-col gap-6">

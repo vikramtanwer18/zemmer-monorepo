@@ -64,6 +64,32 @@ type Json = Record<string, unknown>;
 const str = (v: unknown) =>
   typeof v === "string" ? v : typeof v === "number" ? String(v) : null;
 
+/**
+ * Reads a phone number's `health_status` (number, WABA, business and app entities). Only
+ * BLOCKED entities explain a failure; LIMITED (e.g. business not verified) still sends, and the
+ * 138xxx codes are about WhatsApp calling (SIP), not messages.
+ */
+export function healthOf(raw: unknown): {
+  canSend: string | null;
+  sendProblems: string[];
+} {
+  const h = (raw ?? {}) as Json;
+  const canSend = str(h.can_send_message);
+  const problems: string[] = [];
+  for (const e of (Array.isArray(h.entities) ? h.entities : []) as Json[]) {
+    if (str(e.can_send_message) !== "BLOCKED") continue;
+    for (const err of (Array.isArray(e.errors) ? e.errors : []) as Json[]) {
+      const code = str(err.error_code) ?? "";
+      if (code.startsWith("138")) continue;
+      const what = str(err.error_description) ?? `Error ${code}`;
+      const fix = str(err.possible_solution);
+      const line = `${what}${fix ? ` ${fix}` : ""} (Meta ${code}, ${String(e.entity_type ?? "").toLowerCase() || "account"})`;
+      if (!problems.includes(line)) problems.push(line);
+    }
+  }
+  return { canSend, sendProblems: canSend === "BLOCKED" ? problems : [] };
+}
+
 /** Flattens a verified Meta POST into items (messages, statuses, template status updates). */
 export function parseMetaWebhook(rawBody: string): WhatsAppWebhookItem[] {
   const body = JSON.parse(rawBody) as Json;
@@ -231,7 +257,7 @@ export class MetaWhatsAppClient implements WhatsAppClient {
   async verify(creds: WhatsAppCredentials): Promise<PhoneNumberInfo> {
     const phone = await this.call<Json>(
       creds.accessToken,
-      `/${encodeURIComponent(creds.phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,whatsapp_business_manager_messaging_limit`,
+      `/${encodeURIComponent(creds.phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,whatsapp_business_manager_messaging_limit,health_status`,
     );
     // The token must also see the WABA, and the number must belong to it.
     const numbers = await this.call<{ data?: Json[] }>(
@@ -251,6 +277,7 @@ export class MetaWhatsAppClient implements WhatsAppClient {
       messagingLimit:
         str(phone.whatsapp_business_manager_messaging_limit) ??
         str(phone.messaging_limit_tier),
+      ...healthOf(phone.health_status),
     };
   }
 

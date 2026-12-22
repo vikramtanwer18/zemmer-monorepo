@@ -1,4 +1,4 @@
-import { Alert } from "@gym/ui";
+import { Feedback } from "@gym/ui";
 
 /** ?notice= / ?error= from a redirecting server action. */
 export function Notices({
@@ -9,14 +9,14 @@ export function Notices({
   return (
     <>
       {typeof sp.notice === "string" && (
-        <Alert tone="success" className="mb-4">
+        <Feedback tone="success" className="mb-4">
           {sp.notice}
-        </Alert>
+        </Feedback>
       )}
       {typeof sp.error === "string" && (
-        <Alert tone="danger" className="mb-4">
+        <Feedback tone="danger" className="mb-4">
           {sp.error}
-        </Alert>
+        </Feedback>
       )}
     </>
   );

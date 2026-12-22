@@ -1,3 +1,5 @@
+import FilterForm from "next/form";
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listMembers, memberName } from "@gym/core/members";
 import { listPlans } from "@gym/core/plans";
@@ -77,8 +79,8 @@ export default async function MembersPage({
         }
       />
       <Flash params={sp} />
-      <form
-        method="get"
+      <FilterForm
+        action=""
         className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-7 lg:items-end"
       >
         <div className="col-span-2 flex flex-col gap-1.5">
@@ -163,14 +165,14 @@ export default async function MembersPage({
           >
             Filter
           </button>
-          <a
+          <Link
             href="/members"
             className="flex h-10 items-center rounded-md px-3 text-sm text-muted hover:text-foreground"
           >
             Reset
-          </a>
+          </Link>
         </div>
-      </form>
+      </FilterForm>
 
       {result.rows.length === 0 ? (
         <EmptyState

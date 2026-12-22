@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listPtPackages } from "@gym/core/staff";
 import {
@@ -64,12 +65,12 @@ export default async function PtPackagesPage({
             header: "Package",
             cell: (p) =>
               canManage && p.status === "ACTIVE" ? (
-                <a
+                <Link
                   className="font-medium text-primary underline"
                   href={`/pt/packages/${p.id}`}
                 >
                   {p.name}
-                </a>
+                </Link>
               ) : (
                 <span className="font-medium">{p.name}</span>
               ),

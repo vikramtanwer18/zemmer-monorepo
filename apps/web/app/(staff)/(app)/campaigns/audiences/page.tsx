@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listSegments } from "@gym/core/growth";
 import {
@@ -60,7 +61,7 @@ export default async function AudiencesPage({
             key: "name",
             header: "Audience",
             cell: (r) => (
-              <a
+              <Link
                 href={`/campaigns/audiences/edit?segmentId=${r.id}`}
                 className="flex flex-col"
               >
@@ -68,7 +69,7 @@ export default async function AudiencesPage({
                   {r.name}
                 </span>
                 <span className="text-xs text-muted">{r.summary}</span>
-              </a>
+              </Link>
             ),
           },
           {

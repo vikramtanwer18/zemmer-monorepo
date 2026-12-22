@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { listClassTemplates } from "@gym/core/classes";
 import {
@@ -66,12 +67,12 @@ export default async function TemplatesPage({
             header: "Class",
             cell: (t) =>
               canManage ? (
-                <a
+                <Link
                   className="font-medium text-primary underline"
                   href={`/classes/templates/${t.id}`}
                 >
                   {t.name}
-                </a>
+                </Link>
               ) : (
                 <span className="font-medium">{t.name}</span>
               ),

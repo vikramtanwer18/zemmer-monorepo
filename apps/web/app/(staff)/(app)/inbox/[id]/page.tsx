@@ -8,11 +8,10 @@ import {
   Card,
   CardTitle,
   PageHeader,
-  SubmitButton,
-  TextareaField,
 } from "@gym/ui";
 import type { Metadata } from "next";
 import { Flash } from "@/components/flash";
+import { LiveRefresh } from "@/components/live-refresh";
 import { NoAccess } from "@/components/no-access";
 import { TemplateSender } from "@/components/template-sender";
 import { orUpgrade, UpgradeNotice } from "@/components/upgrade-notice";
@@ -20,6 +19,7 @@ import { when } from "@/lib/format";
 import { services } from "@/lib/services";
 import { requireReady } from "@/lib/session";
 import { assignToMeAction, replyAction } from "../actions";
+import { ChatScroller, ReplyComposer } from "./chat";
 
 export const metadata: Metadata = { title: "Conversation" };
 
@@ -76,6 +76,7 @@ export default async function ConversationPage({
         }
       />
       <Flash params={sp} />
+      <LiveRefresh />
       {c.suppressed && (
         <Alert tone="warning">
           This number opted out (
@@ -86,67 +87,74 @@ export default async function ConversationPage({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_1fr]">
         <Card className="flex flex-col gap-3">
           <CardTitle>Messages</CardTitle>
-          <ol className="flex flex-col gap-2" data-testid="timeline">
-            {c.timeline.map((m) => (
-              <li
-                key={m.id}
-                className={
-                  m.direction === "IN"
-                    ? "max-w-[85%] self-start rounded-lg bg-background p-3 text-sm"
-                    : "max-w-[85%] self-end rounded-lg bg-primary/10 p-3 text-sm"
-                }
-              >
-                {m.direction === "OUT" && m.template && (
-                  <p className="mb-1 font-mono text-xs text-muted">
-                    {m.template}
+          <ChatScroller
+            count={c.timeline.length}
+            lastId={c.timeline.at(-1)?.id ?? null}
+            lastIsOutgoing={c.timeline.at(-1)?.direction === "OUT"}
+          >
+            {c.timeline.length === 0 && (
+              <p className="py-8 text-center text-sm text-muted">
+                No messages yet.
+              </p>
+            )}
+            <ol className="flex flex-col gap-2" data-testid="timeline">
+              {c.timeline.map((m) => (
+                <li
+                  key={m.id}
+                  className={
+                    m.direction === "IN"
+                      ? "max-w-[85%] self-start break-words rounded-lg rounded-bl-sm border border-border bg-surface p-3 text-sm sm:max-w-[75%]"
+                      : "max-w-[85%] self-end break-words rounded-lg rounded-br-sm bg-primary/10 p-3 text-sm sm:max-w-[75%]"
+                  }
+                >
+                  {m.direction === "OUT" && m.template && (
+                    <p className="mb-1 font-mono text-xs text-muted">
+                      {m.template}
+                    </p>
+                  )}
+                  <p className="whitespace-pre-wrap">
+                    {m.text ?? (m.direction === "IN" ? `[${m.type}]` : "")}
                   </p>
-                )}
-                <p className="whitespace-pre-wrap">
-                  {m.text ?? (m.direction === "IN" ? `[${m.type}]` : "")}
-                </p>
-                <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted">
-                  {when(m.at, ctx.timezone)}
-                  {m.direction === "OUT" && (
-                    <Badge
-                      tone={
-                        STATUS_TONE[m.status as keyof typeof STATUS_TONE] ??
-                        "neutral"
-                      }
-                    >
-                      {m.status.toLowerCase()}
-                    </Badge>
-                  )}
-                  {m.direction === "IN" && m.keyword && (
-                    <Badge tone="warning">
-                      {m.keyword.split(":")[0]?.replace("_", " ").toLowerCase()}
-                    </Badge>
-                  )}
-                  {m.direction === "OUT" && m.note && <span>{m.note}</span>}
-                </p>
-              </li>
-            ))}
-          </ol>
+                  <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted">
+                    {when(m.at, ctx.timezone)}
+                    {m.direction === "OUT" && (
+                      <Badge
+                        tone={
+                          STATUS_TONE[m.status as keyof typeof STATUS_TONE] ??
+                          "neutral"
+                        }
+                      >
+                        {m.status.toLowerCase()}
+                      </Badge>
+                    )}
+                    {m.direction === "IN" && m.keyword && (
+                      <Badge tone="warning">
+                        {m.keyword
+                          .split(":")[0]
+                          ?.replace("_", " ")
+                          .toLowerCase()}
+                      </Badge>
+                    )}
+                    {m.direction === "OUT" && m.note && <span>{m.note}</span>}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </ChatScroller>
           {canWrite &&
             (c.windowOpen ? (
               <ActionForm
                 action={replyAction}
                 resetOnSuccess
-                className="flex flex-col gap-2"
+                className="border-t border-border pt-3"
               >
                 <input type="hidden" name="conversationId" value={c.id} />
-                <TextareaField
-                  label="Reply"
-                  name="body"
-                  rows={3}
-                  required
+                <ReplyComposer
                   hint={`Free text allowed until ${when(c.windowClosesAt, ctx.timezone)}.`}
                 />
-                <div>
-                  <SubmitButton>Send</SubmitButton>
-                </div>
               </ActionForm>
             ) : (
-              <p className="text-sm text-muted">
+              <p className="border-t border-border pt-3 text-sm text-muted">
                 More than 24 hours since their last message: WhatsApp only
                 allows a template now.
               </p>

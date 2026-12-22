@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { isFeatureEnabled } from "@gym/core/entitlements";
 import { listWorkoutTemplates } from "@gym/core/fitness";
@@ -66,12 +67,12 @@ export default async function TemplatesPage({
             key: "name",
             header: "Template",
             cell: (r) => (
-              <a
+              <Link
                 className="font-medium text-primary underline"
                 href={`/fitness/templates/edit?id=${r.id}`}
               >
                 {r.name}
-              </a>
+              </Link>
             ),
           },
           {

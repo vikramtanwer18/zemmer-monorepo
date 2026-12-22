@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { listInvoices } from "@gym/core/billing";
 import { DataTable, EmptyState, PageHeader, Pagination, Tabs } from "@gym/ui";
@@ -62,12 +63,12 @@ export default async function InvoicesPage({
             key: "number",
             header: "Number",
             cell: (i) => (
-              <a
+              <Link
                 className="font-medium text-primary underline"
                 href={`/invoices/${i.id}`}
               >
                 {i.number}
-              </a>
+              </Link>
             ),
           },
           {

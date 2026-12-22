@@ -741,9 +741,18 @@ export async function cancelExecution(
 }
 
 /** What the workflow editor can refer to: approved templates, lead stages, active staff. */
+/**
+ * Everything the visual builder lets staff pick, by name: approved templates on the connected
+ * number, lead stages, staff, branches, plans, lead sources and audiences.
+ *
+ * `definition` (the workflow being edited) adds the templates it refers to that are no longer
+ * on the connected number (a reconnect creates new template rows), so the builder can offer
+ * the same template on the current number instead of a dead id.
+ */
 export async function automationEditorOptions(
   deps: CoreDeps,
   ctx: AuthContext,
+  definition?: WorkflowDefinition | null,
 ) {
   await automationGuard(deps, ctx);
   return inTenant(deps, ctx, async (tx) => {
@@ -751,10 +760,30 @@ export async function automationEditorOptions(
     const templates = account
       ? await tx.messageTemplate.findMany({
           where: { accountId: account.id, status: "APPROVED" },
-          select: { id: true, name: true, category: true, variables: true },
+          select: {
+            id: true,
+            name: true,
+            language: true,
+            category: true,
+            variables: true,
+            bodyText: true,
+          },
           orderBy: { name: "asc" },
         })
       : [];
+    const current = new Set(templates.map((t) => t.id));
+    const referenced = (definition?.steps ?? []).flatMap((s) =>
+      s.type === "send_template" && !current.has(s.templateId)
+        ? [s.templateId]
+        : [],
+    );
+    const previousTemplates = referenced.length
+      ? await tx.messageTemplate.findMany({
+          where: { id: { in: referenced } },
+          select: { id: true, name: true, language: true },
+        })
+      : [];
+    // One transaction connection: sequential queries.
     const stages = await tx.leadStage.findMany({
       where: { archivedAt: null },
       select: { id: true, name: true },
@@ -767,10 +796,39 @@ export async function automationEditorOptions(
       },
       select: { userId: true, user: { select: { name: true } } },
     });
+    const branches = await tx.branch.findMany({
+      where: { status: "ACTIVE" },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+    const plans = await tx.membershipPlan.findMany({
+      where: { status: "ACTIVE" },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+    const leadSources = await tx.leadSource.findMany({
+      where: { archivedAt: null },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+    const segments = await tx.segment.findMany({
+      where: { archivedAt: null },
+      select: { id: true, name: true, entity: true },
+      orderBy: { name: "asc" },
+    });
     return {
       templates,
+      previousTemplates,
       stages,
       staff: staff.map((s) => ({ userId: s.userId, name: s.user.name })),
+      branches,
+      plans,
+      leadSources,
+      segments,
     };
   });
 }
+
+export type AutomationEditorOptions = Awaited<
+  ReturnType<typeof automationEditorOptions>
+>;

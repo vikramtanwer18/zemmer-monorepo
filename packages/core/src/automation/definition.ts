@@ -163,6 +163,62 @@ export const EXIT_WHEN = [
 ] as const;
 export type ExitWhen = (typeof EXIT_WHEN)[number];
 
+export const EXIT_LABELS: Record<ExitWhen, string> = {
+  RENEWED: "They renew or buy a membership",
+  PAID: "They pay",
+  CONTACTED: "Someone contacts the lead",
+  LEAD_CLOSED: "The lead is won or lost",
+  VISITED: "They check in at the gym",
+};
+
+export const RETENTION_KIND_LABELS = {
+  NO_VISIT: "No visit for a while",
+  VISIT_DROP: "Visits dropping",
+  EXPIRING: "Expiring, not renewed",
+  OVERDUE: "Payment overdue",
+  UNUSED_CREDITS: "Unused class credits",
+  TRIAL_FOLLOW_UP: "Trial not followed up",
+} as const;
+export type RetentionKindFilter = keyof typeof RETENTION_KIND_LABELS;
+
+export type ConditionField = Condition["field"];
+
+/** Triggers whose subject carries a membership plan (and its price). */
+const PLAN_TRIGGERS: readonly TriggerType[] = [
+  "lead.converted",
+  "membership.activated",
+  "membership.expiring",
+  "membership.expired",
+];
+
+/**
+ * Conditions that can ever hold for a trigger (the engine only knows these facts for it). The
+ * visual builder offers only these, so nobody builds a condition that silently never matches.
+ */
+export function conditionFieldsFor(trigger: TriggerType): ConditionField[] {
+  const fields: ConditionField[] = ["branch"];
+  if (PLAN_TRIGGERS.includes(trigger)) fields.push("plan", "amountMinor");
+  else if (trigger === "payment.overdue") fields.push("amountMinor");
+  if (subjectOf(trigger) === "LEAD") fields.push("leadSource");
+  fields.push("segment");
+  return fields;
+}
+
+/** Exits the engine can detect for the trigger's subject. */
+export function exitsFor(trigger: TriggerType): ExitWhen[] {
+  return subjectOf(trigger) === "LEAD"
+    ? ["CONTACTED", "LEAD_CLOSED"]
+    : ["RENEWED", "PAID", "VISITED"];
+}
+
+/** Steps that make sense for the trigger's subject. */
+export function stepTypesFor(trigger: TriggerType): StepType[] {
+  const all = Object.keys(STEP_LABELS) as StepType[];
+  return subjectOf(trigger) === "LEAD"
+    ? all
+    : all.filter((s) => !LEAD_ONLY_STEPS.includes(s));
+}
+
 export const workflowDefinitionSchema = z
   .object({
     trigger: triggerSchema,

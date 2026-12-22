@@ -1,3 +1,5 @@
+import FilterForm from "next/form";
+import Link from "next/link";
 import { hasPermission, isTenantWritable } from "@gym/core/authz";
 import { isAppError } from "@gym/core/errors";
 import {
@@ -14,7 +16,7 @@ import {
 } from "@gym/core/messaging";
 import {
   ActionForm,
-  Alert,
+  Feedback,
   Badge,
   Button,
   Card,
@@ -96,7 +98,7 @@ export default async function CampaignPage({
       {editable && (
         <Card className="mb-6 flex flex-col gap-3">
           <CardTitle>1. Audience and message</CardTitle>
-          <form method="get" className="flex flex-wrap items-end gap-2">
+          <FilterForm action="" className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 text-sm font-medium">
               Template
               <select
@@ -115,91 +117,99 @@ export default async function CampaignPage({
             <Button type="submit" variant="outline" size="sm">
               Use this template
             </Button>
-          </form>
+          </FilterForm>
           {template && (
             <ActionForm
               action={configureAction}
               className="flex flex-col gap-3"
             >
-              <input type="hidden" name="campaignId" value={c.id} />
-              <input type="hidden" name="templateId" value={template.id} />
-              <p className="rounded-md bg-background p-3 text-sm">
-                {template.bodyText}
-              </p>
-              {template.category === "MARKETING" && (
-                <p className="text-xs text-muted">
-                  Promotional template: only people with recorded WhatsApp
-                  marketing consent get it, and nobody gets more promotions a
-                  day than the limit in WhatsApp settings.
+              {/* React resets a form after its action; remounting the fields (not the form, which
+                  holds the "Saved" message) on the saved values makes the selects show what was
+                  saved instead of their first-render defaults. */}
+              <div
+                key={`${template.id}:${c.segmentId ?? ""}:${c.throttlePerMinute}:${c.attributionDays}:${JSON.stringify(map)}`}
+                className="contents"
+              >
+                <input type="hidden" name="campaignId" value={c.id} />
+                <input type="hidden" name="templateId" value={template.id} />
+                <p className="rounded-md bg-background p-3 text-sm">
+                  {template.bodyText}
                 </p>
-              )}
-              {template.variables.map((v) => {
-                const b = map[v];
-                return (
-                  <div
-                    key={v}
-                    className="flex flex-wrap items-center gap-2 text-sm"
-                  >
-                    <code className="w-28 text-xs">{`{{${v}}}`}</code>
-                    <select
-                      name={`var_${v}`}
-                      defaultValue={
-                        b ? ("source" in b ? b.source : "text") : ""
-                      }
-                      className={input}
-                      aria-label={`Value for ${v}`}
+                {template.category === "MARKETING" && (
+                  <p className="text-xs text-muted">
+                    Promotional template: only people with recorded WhatsApp
+                    marketing consent get it, and nobody gets more promotions a
+                    day than the limit in WhatsApp settings.
+                  </p>
+                )}
+                {template.variables.map((v) => {
+                  const b = map[v];
+                  return (
+                    <div
+                      key={v}
+                      className="flex flex-wrap items-center gap-2 text-sm"
                     >
-                      <option value="">Choose…</option>
-                      {Object.entries(VARIABLE_SOURCES).map(([k, label]) => (
-                        <option key={k} value={k}>
-                          {label}
-                        </option>
-                      ))}
-                      <option value="text">Fixed text…</option>
-                    </select>
-                    <input
-                      name={`text_${v}`}
-                      defaultValue={b && "text" in b ? b.text : ""}
-                      placeholder="Fixed text (if chosen)"
-                      className={`${input} flex-1`}
-                      aria-label={`Fixed text for ${v}`}
-                    />
-                  </div>
-                );
-              })}
-              <label className="flex flex-col gap-1 text-sm font-medium">
-                Audience
-                <select
-                  name="segmentId"
-                  required
-                  defaultValue={c.segmentId ?? ""}
-                  className={input}
-                >
-                  <option value="">Choose…</option>
-                  {segments.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} · {s.summary}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <FormField
-                  label="Messages per minute"
-                  name="throttlePerMinute"
-                  type="number"
-                  min={1}
-                  max={1000}
-                  defaultValue={c.throttlePerMinute}
-                />
-                <FormField
-                  label="Count renewals/payments within (days)"
-                  name="attributionDays"
-                  type="number"
-                  min={1}
-                  max={90}
-                  defaultValue={c.attributionDays}
-                />
+                      <code className="w-28 text-xs">{`{{${v}}}`}</code>
+                      <select
+                        name={`var_${v}`}
+                        defaultValue={
+                          b ? ("source" in b ? b.source : "text") : ""
+                        }
+                        className={input}
+                        aria-label={`Value for ${v}`}
+                      >
+                        <option value="">Choose…</option>
+                        {Object.entries(VARIABLE_SOURCES).map(([k, label]) => (
+                          <option key={k} value={k}>
+                            {label}
+                          </option>
+                        ))}
+                        <option value="text">Fixed text…</option>
+                      </select>
+                      <input
+                        name={`text_${v}`}
+                        defaultValue={b && "text" in b ? b.text : ""}
+                        placeholder="Fixed text (if chosen)"
+                        className={`${input} flex-1`}
+                        aria-label={`Fixed text for ${v}`}
+                      />
+                    </div>
+                  );
+                })}
+                <label className="flex flex-col gap-1 text-sm font-medium">
+                  Audience
+                  <select
+                    name="segmentId"
+                    required
+                    defaultValue={c.segmentId ?? ""}
+                    className={input}
+                  >
+                    <option value="">Choose…</option>
+                    {segments.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} · {s.summary}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <FormField
+                    label="Messages per minute"
+                    name="throttlePerMinute"
+                    type="number"
+                    min={1}
+                    max={1000}
+                    defaultValue={c.throttlePerMinute}
+                  />
+                  <FormField
+                    label="Count renewals/payments within (days)"
+                    name="attributionDays"
+                    type="number"
+                    min={1}
+                    max={90}
+                    defaultValue={c.attributionDays}
+                  />
+                </div>
               </div>
               <div>
                 <SubmitButton>Save</SubmitButton>
@@ -209,12 +219,12 @@ export default async function CampaignPage({
           {!segments.length && (
             <p className="text-sm text-muted">
               No audiences yet:{" "}
-              <a
+              <Link
                 className="text-primary underline"
                 href="/campaigns/audiences/edit"
               >
                 build one
-              </a>
+              </Link>
               .
             </p>
           )}
@@ -224,7 +234,7 @@ export default async function CampaignPage({
       {c.sendStatus === "DRAFT" && (
         <Card className="mb-6 flex flex-col gap-3" data-testid="launch">
           <CardTitle>2. Check and launch</CardTitle>
-          {estimateError && <Alert tone="danger">{estimateError}</Alert>}
+          {estimateError && <Feedback tone="danger">{estimateError}</Feedback>}
           {estimate && (
             <>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

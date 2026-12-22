@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { AGING_BUCKETS, duesReport } from "@gym/core/payments";
 import { Badge, DataTable, EmptyState, PageHeader, StatCard } from "@gym/ui";
@@ -47,7 +48,7 @@ export default async function DuesPage({
       <Flash params={sp} />
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-5">
         {AGING_BUCKETS.map((b) => (
-          <a
+          <Link
             key={b}
             href={
               bucket === b
@@ -62,7 +63,7 @@ export default async function DuesPage({
               value={inr(report.totals[b])}
               tone={b === "90+" && report.totals[b] > 0 ? "danger" : "default"}
             />
-          </a>
+          </Link>
         ))}
       </div>
       <DataTable
@@ -82,7 +83,7 @@ export default async function DuesPage({
             key: "member",
             header: "Member",
             cell: (m) => (
-              <a
+              <Link
                 className="font-medium text-primary underline"
                 href={`/members/${m.member.id}?tab=billing`}
               >
@@ -90,7 +91,7 @@ export default async function DuesPage({
                 <span className="block text-xs font-normal text-muted">
                   {m.member.memberCode}
                 </span>
-              </a>
+              </Link>
             ),
           },
           { key: "due", header: "Owes", cell: (m) => inr(m.dueMinor) },

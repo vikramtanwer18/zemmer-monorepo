@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button } from "@gym/ui";
+import { Feedback, Button } from "@gym/ui";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import {
@@ -100,7 +100,11 @@ export function DocumentUploader({ memberId }: { memberId: string }) {
           Upload
         </Button>
       </div>
-      {status && <Alert tone={status.tone}>{status.text}</Alert>}
+      {status && (
+        <Feedback tone={status.tone} event={status}>
+          {status.text}
+        </Feedback>
+      )}
     </div>
   );
 }

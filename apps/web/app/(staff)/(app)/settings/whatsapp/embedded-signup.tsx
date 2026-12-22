@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button } from "@gym/ui";
+import { Feedback, Button } from "@gym/ui";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { embeddedSignupAction } from "./embedded-actions";
 
@@ -111,8 +111,8 @@ export function EmbeddedSignupButton({
         Log in with Facebook, pick or create your WhatsApp Business Account and
         number, and you're done.
       </p>
-      {error && <Alert tone="danger">{error}</Alert>}
-      {done && <Alert tone="success">{done}</Alert>}
+      {error && <Feedback tone="danger">{error}</Feedback>}
+      {done && <Feedback tone="success">{done}</Feedback>}
       <div>
         <Button type="button" onClick={launch} disabled={!ready || pending}>
           {pending ? "Connecting…" : "Connect with Facebook"}

@@ -1,3 +1,5 @@
+import Link from "next/link";
+import FilterForm from "next/form";
 import { hasPermission } from "@gym/core/authz";
 import {
   getCrmSetup,
@@ -106,9 +108,9 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                 key={v.id}
                 className="flex items-center gap-1 rounded-full border border-border px-3 py-1"
               >
-                <a href={`/leads?${q}`} className="font-medium text-primary">
+                <Link href={`/leads?${q}`} className="font-medium text-primary">
                   {v.name}
-                </a>
+                </Link>
                 {v.shared && <Badge tone="neutral">team</Badge>}
                 {v.userId === ctx.userId && (
                   <form action={deleteViewAction}>
@@ -128,8 +130,8 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         </nav>
       )}
 
-      <form
-        method="get"
+      <FilterForm
+        action=""
         className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-6 lg:items-end"
       >
         <label className="col-span-2 flex flex-col gap-1.5 text-sm font-medium">
@@ -278,14 +280,14 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           <Button type="submit" variant="outline">
             Filter
           </Button>
-          <a
+          <Link
             href="/leads"
             className="flex h-10 items-center px-2 text-sm text-primary underline"
           >
             Clear
-          </a>
+          </Link>
         </div>
-      </form>
+      </FilterForm>
 
       <DataTable
         caption="Leads"
@@ -311,7 +313,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             key: "name",
             header: "Lead",
             cell: (l) => (
-              <a
+              <Link
                 href={`/leads/${l.id}`}
                 className="font-medium text-primary underline"
               >
@@ -319,7 +321,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                 <span className="block text-xs font-normal text-muted">
                   {l.phone ?? l.email}
                 </span>
-              </a>
+              </Link>
             ),
           },
           {

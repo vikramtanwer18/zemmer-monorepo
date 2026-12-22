@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { isTenantWritable } from "@gym/core/authz";
 import { isFeatureEnabled } from "@gym/core/entitlements";
 import {
@@ -209,12 +210,12 @@ export default async function MemberFitnessPage({
           )}
           {canWrite && templates.length === 0 && (
             <p className="text-sm">
-              <a
+              <Link
                 className="text-primary underline"
                 href="/fitness/templates/edit"
               >
                 Build a template
-              </a>{" "}
+              </Link>{" "}
               first.
             </p>
           )}

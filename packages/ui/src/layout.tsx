@@ -1,3 +1,4 @@
+import { RouterLink } from "./router-link";
 import {
   AlertTriangle,
   ArrowDown,
@@ -73,15 +74,19 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between",
+        "mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between",
         className,
       )}
     >
-      <div className="flex flex-col gap-1">
+      <div className="min-w-0 flex flex-col gap-1 sm:flex-[1_1_18rem]">
         <h1 className="text-2xl font-semibold text-foreground">{title}</h1>
         {description && <p className="text-sm text-muted">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && (
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          {actions}
+        </div>
+      )}
     </div>
   );
 }
@@ -184,7 +189,7 @@ export function DataTable<T>({
   const colClass = (col: Column<T>) =>
     cn(col.hideOnMobile && "hidden sm:table-cell", col.className);
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+    <div className="min-w-0 max-w-full overflow-x-auto rounded-lg border border-border bg-surface">
       <table
         className="w-full text-left text-sm"
         aria-busy={loading || undefined}
@@ -209,7 +214,7 @@ export function DataTable<T>({
                   className={cn("px-4 py-3 font-medium", colClass(col))}
                 >
                   {col.sortable && sortHref ? (
-                    <a
+                    <RouterLink
                       href={sortHref({ key: col.key, dir: nextDir })}
                       className="inline-flex items-center gap-1 hover:text-foreground"
                     >
@@ -226,7 +231,7 @@ export function DataTable<T>({
                           className="size-3 opacity-50"
                         />
                       )}
-                    </a>
+                    </RouterLink>
                   ) : (
                     col.header
                   )}
@@ -295,18 +300,18 @@ export function Pagination({
       </span>
       <div className="flex gap-2">
         {page > 1 ? (
-          <a className={link} href={hrefFor(page - 1)}>
+          <RouterLink className={link} href={hrefFor(page - 1)}>
             Previous
-          </a>
+          </RouterLink>
         ) : (
           <span aria-disabled="true" className={cn(link, "opacity-50")}>
             Previous
           </span>
         )}
         {page < pages ? (
-          <a className={link} href={hrefFor(page + 1)}>
+          <RouterLink className={link} href={hrefFor(page + 1)}>
             Next
-          </a>
+          </RouterLink>
         ) : (
           <span aria-disabled="true" className={cn(link, "opacity-50")}>
             Next

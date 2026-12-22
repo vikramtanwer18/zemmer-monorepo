@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { isAppError } from "@gym/core/errors";
 import { getDashboard, type Dashboard } from "@gym/core/reports";
@@ -98,9 +99,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
           />
           <Alert tone="danger">{err.message}</Alert>
           <p className="mt-4 text-sm">
-            <a href="/" className="text-primary hover:underline">
+            <Link href="/" className="text-primary hover:underline">
               Reset the filters
-            </a>
+            </Link>
           </p>
         </>
       );
@@ -216,12 +217,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             >
               Branch comparison
             </h2>
-            <a
+            <Link
               href={`/reports/branches?from=${period.from}&to=${period.to}`}
               className="text-sm text-primary hover:underline"
             >
               Full report
-            </a>
+            </Link>
           </div>
           <div className="overflow-x-auto rounded-lg border border-border bg-surface">
             <table className="w-full min-w-[640px] text-sm">
@@ -250,12 +251,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
                         className={`px-3 py-2 ${c.type === "text" ? "" : "text-right tabular-nums"}`}
                       >
                         {i === 0 ? (
-                          <a
+                          <Link
                             href={`/?branchId=${String(r.branchId)}&from=${period.from}&to=${period.to}`}
                             className="font-medium text-primary hover:underline"
                           >
                             {String(r[c.key])}
-                          </a>
+                          </Link>
                         ) : (
                           formatKpi(
                             r[c.key] as number | null,
@@ -300,9 +301,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
                   className="flex flex-wrap items-baseline justify-between gap-2 py-2"
                 >
                   {a.href ? (
-                    <a href={a.href} className="text-primary hover:underline">
+                    <Link
+                      href={a.href}
+                      className="text-primary hover:underline"
+                    >
                       {a.label}
-                    </a>
+                    </Link>
                   ) : (
                     <span>{a.label}</span>
                   )}

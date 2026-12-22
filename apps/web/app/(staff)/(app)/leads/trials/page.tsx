@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hasPermission } from "@gym/core/authz";
 import { listTrials } from "@gym/core/crm";
 import { addDays } from "@gym/core/time/dates";
@@ -45,22 +46,22 @@ export default async function TrialsPage({
       <LeadsTabs current="/leads/trials" />
       <Flash params={sp} />
       <nav aria-label="Day" className="mb-4 flex items-center gap-3 text-sm">
-        <a
+        <Link
           className="rounded-md border border-border px-3 py-1.5"
           href={`/leads/trials?date=${addDays(data.date, -1)}`}
         >
           ← Previous
-        </a>
+        </Link>
         <span className="font-medium">{day(data.date)}</span>
-        <a
+        <Link
           className="rounded-md border border-border px-3 py-1.5"
           href={`/leads/trials?date=${addDays(data.date, 1)}`}
         >
           Next →
-        </a>
-        <a className="text-primary underline" href="/leads/trials">
+        </Link>
+        <Link className="text-primary underline" href="/leads/trials">
           Today
-        </a>
+        </Link>
       </nav>
       <DataTable
         caption="Trials"
@@ -86,7 +87,7 @@ export default async function TrialsPage({
             key: "lead",
             header: "Lead",
             cell: (t) => (
-              <a
+              <Link
                 className="font-medium text-primary underline"
                 href={`/leads/${t.lead.id}`}
               >
@@ -94,7 +95,7 @@ export default async function TrialsPage({
                 <span className="block text-xs font-normal text-muted">
                   {t.lead.phone}
                 </span>
-              </a>
+              </Link>
             ),
           },
           {
