@@ -52,6 +52,7 @@ import {
   updateBillingSettings,
   changeMySubscription,
   getMyBilling,
+  getMyRazorpayCheckout,
   processPlatformWebhook,
   receivePlatformWebhook,
   runBillingLifecycle,
@@ -999,6 +1000,29 @@ describe("SaaS billing go-live: Razorpay account from .env, plan ids, trials, UP
     });
     expect(out.kind).toBe("checkout");
     expect(calls.creates.at(-1)!.startAt).toBeNull(); // no start_at: first charge now
+    // Razorpay: the gym app opens Razorpay Checkout itself (the hosted page never sends the owner
+    // back), only for this gym's own pending subscription.
+    const sid = (await subOf(C.tenantId)).providerSubscriptionId!;
+    expect(out).toMatchObject({
+      razorpay: { keyId: "rzp_test_EnvKey123", subscriptionId: sid },
+    });
+    expect(
+      await getMyRazorpayCheckout(deps, C.ctx, {
+        sid,
+        key: "rzp_test_EnvKey123",
+      }),
+    ).toMatchObject({ subscriptionId: sid, planName: "Starter" });
+    await expectCode(
+      getMyRazorpayCheckout(deps, C.ctx, {
+        sid: "sub_SomeoneElse1",
+        key: "rzp_test_EnvKey123",
+      }),
+      "NOT_FOUND",
+    );
+    await expectCode(
+      getMyRazorpayCheckout(deps, C.ctx, { sid, key: "javascript:alert(1)" }),
+      "VALIDATION_FAILED",
+    );
     // Still trialing until Razorpay confirms the payment.
     expect(await subOf(C.tenantId)).toMatchObject({
       providerAccountKey: "rzp_test_EnvKey123",

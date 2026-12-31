@@ -445,6 +445,16 @@ export async function createProviderPlansForPlan(
 
 // --- checkout, plan change, cancel ----------------------------------------------------------
 
+export type CheckoutResult =
+  | {
+      kind: "checkout";
+      /** Razorpay's hosted page (a fallback) or the fake provider's test checkout. */
+      url: string;
+      /** Set for Razorpay: open Razorpay Checkout for this subscription on the gym app's page. */
+      razorpay?: { keyId: string; subscriptionId: string };
+    }
+  | { kind: "changed"; when: "now" | "cycle_end" };
+
 /**
  * Owner picks a plan and billing cycle. No provider subscription yet (or a cancelled one): a new
  * subscription and its checkout URL. An active one: upgrades now, downgrades at the period end.
@@ -453,10 +463,7 @@ export async function createProviderPlansForPlan(
 export async function startCheckout(
   deps: BillingDeps,
   input: { tenantId: string; priceId: string; requestedByUserId: string },
-): Promise<
-  | { kind: "checkout"; url: string }
-  | { kind: "changed"; when: "now" | "cycle_end" }
-> {
+): Promise<CheckoutResult> {
   const price = await deps.db.saasPlanPrice.findUnique({
     where: { id: input.priceId },
     include: { plan: true },
@@ -595,7 +602,16 @@ export async function startCheckout(
       "PROVIDER_ERROR",
       "Razorpay didn't return a checkout link.",
     );
-  return { kind: "checkout", url: created.shortUrl };
+  return {
+    kind: "checkout",
+    url: created.shortUrl,
+    // Razorpay's hosted subscription page never sends the owner back, so the gym app opens
+    // Razorpay Checkout on its own page instead (the key id is public). The fake provider's test
+    // page redirects back by itself.
+    ...(acct.provider === "RAZORPAY"
+      ? { razorpay: { keyId: acct.keyId, subscriptionId: created.id } }
+      : {}),
+  };
 }
 
 export async function cancelAtPeriodEnd(

@@ -1,6 +1,9 @@
+"use client";
+
 import { RouterLink } from "./router-link";
 import { LoaderCircle } from "lucide-react";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from "react";
+import { useFormStatus } from "react-dom";
 import { cn } from "./cn";
 
 const variants = {
@@ -26,6 +29,26 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   loading?: boolean;
 };
 
+/**
+ * A submit button shows the spinner by itself while its form's action runs (any `<form action>`,
+ * not only ActionForm), and every submit button of that form is disabled so it can't be sent
+ * twice. With several submit buttons told apart by name/value, only the one pressed spins.
+ */
+function useSubmitting(
+  type: ButtonProps["type"],
+  name: string | undefined,
+  value: ButtonProps["value"],
+) {
+  const status = useFormStatus();
+  if (type !== "submit" || !status.pending)
+    return { busy: false, locked: false };
+  if (name && status.data) {
+    const sent = status.data.get(name);
+    return { busy: sent === String(value ?? ""), locked: true };
+  }
+  return { busy: true, locked: true };
+}
+
 export function Button({
   variant = "primary",
   size = "md",
@@ -36,13 +59,15 @@ export function Button({
   type = "button",
   ...props
 }: ButtonProps) {
+  const submitting = useSubmitting(type, props.name, props.value);
+  const busy = loading || submitting.busy;
   return (
     <button
       type={type}
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
+      disabled={disabled || busy || submitting.locked}
+      aria-busy={busy || undefined}
       className={cn(
-        "inline-flex max-w-full items-center justify-center rounded-md text-center leading-5 font-medium transition-colors",
+        "inline-flex max-w-full cursor-pointer items-center justify-center rounded-md text-center leading-5 font-medium transition-colors",
         "disabled:cursor-not-allowed disabled:opacity-60",
         variants[variant],
         sizes[size],
@@ -50,7 +75,7 @@ export function Button({
       )}
       {...props}
     >
-      {loading && (
+      {busy && (
         <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
       )}
       {children}

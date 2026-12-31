@@ -57,6 +57,35 @@
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
+
+  /* Everything you can press shows the hand cursor (Tailwind v4 leaves buttons on the arrow). */
+  :where(
+    button,
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="option"],
+    [role="switch"],
+    summary,
+    select,
+    input[type="checkbox"],
+    input[type="radio"],
+    input[type="file"],
+    input[type="submit"],
+    input[type="button"],
+    label:has(> input[type="checkbox"], > input[type="radio"])
+  ) {
+    cursor: pointer;
+  }
+  :where(button, select, input):disabled,
+  :where(
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="option"]
+  )[aria-disabled="true"] {
+    cursor: not-allowed;
+  }
 }
 
 /* Both dashboard shells share the same form geometry. */

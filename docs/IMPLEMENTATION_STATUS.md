@@ -5,6 +5,35 @@ Never mark something complete that is mocked, partial, or untested.
 
 Last updated: 2026-12-25, marketing-website leads + visitor analytics in the platform console. 2026-12-20, visual automation workflow builder (no JSON for staff); live automation test on the system gym. 2026-12-19, first live WhatsApp (Meta Cloud API) test + fixes. 2026-12-17, Hostinger shared-VPS (host nginx) mode added. 2026-12-16, Hostinger VPS deployment kit + guide verified locally (Claude Code). Before that 2026-11-23, sign-up by email code + new auth pages; sign-up email fix; Zemmer logo kit applied; email switched to Resend; public plans API added (Claude Code)
 
+## Buttons: hand cursor everywhere, spinner while an action runs (2026-12-31) — done, tested
+
+- `@gym/ui` `Button` is now a client component: a `type="submit"` button shows the spinner and `aria-busy`
+  by itself while its form's action runs (any `<form action>`, e.g. Admin → Billing → Setup → "Create plans in
+  Razorpay"), and every submit button of that form is disabled so it can't be sent twice. With several submit
+  buttons told apart by name/value, only the pressed one spins. `Button` also has `cursor-pointer`.
+- `theme.css` (base layer, both apps): hand cursor on buttons, tabs, menu items, options, switches, selects,
+  checkboxes/radios and their labels, file inputs; `not-allowed` when disabled.
+- Evidence: `packages/ui` vitest 20/20 (3 new tests in `button.test.tsx`: spins and locks during the action, comes back
+  after; only the pressed one of two spins; plain buttons never spin and have the hand cursor); ui eslint clean
+  on the changed files; `check-types` web/admin pass; `next build` admin and web pass (each needed one re-run:
+  Next.js stops the first build with a "known security vulnerability, upgrade Next.js" notice — not upgraded,
+  owner to decide).
+
+## SaaS checkout returns to the dashboard after paying (2026-12-31) — done, tested (not tried with live Razorpay)
+
+Problem: owners paid on Razorpay's hosted subscription page (`short_url`), which never redirects back.
+Now `startCheckout` also returns `razorpay: { keyId, subscriptionId }` for a Razorpay account, and the gym
+app sends the owner to `/settings/plan/pay`. That page checks the subscription is this gym's pending one
+(`getMyRazorpayCheckout`: `subscription.manage`, id and key shapes validated, other ids → 404) and opens
+Razorpay Checkout (`checkout.razorpay.com/v1/checkout.js`) with `subscription_id`. After paying, the owner goes
+back to Plan & usage, which asks Razorpay for the state (the browser callback never marks anything paid; the
+verified `subscription.charged` webhook still issues the SaaS bill). Closing the window shows "Pay now" and
+"Back to plans". The fake provider keeps its own test checkout page (unchanged).
+- Evidence: `m4.int.test.ts` 27/27 (new checks: Razorpay checkout data returned; own subscription opens; another
+  id → NOT_FOUND; a bad key → VALIDATION_FAILED); `check-types` web/auth/core pass; eslint clean on the plan pages
+  and saas-billing.
+- Not run: a real Razorpay test-mode payment through the new page (needs the dev servers and Razorpay test keys).
+
 ## New SaaS pricing and plan features (2026-12-31) — done, tested (not yet on production)
 
 Source: the owner's "Zemmer_Pricing_Plans new.docx" plus answers to the gaps (DECISIONS.md D-10 amendment 2026-12-31).

@@ -30,8 +30,19 @@ export async function choosePlanAction(form: FormData) {
     ),
   );
   if (!res.ok) flash(false, res.error.message);
-  // A new subscription: off to the payment page (Razorpay, or the dev test checkout).
-  if (res.data.kind === "checkout") redirect(res.data.url);
+  // A new subscription. Razorpay: our own page opens Razorpay Checkout and brings the owner back
+  // here after paying (Razorpay's hosted subscription page never redirects). The dev test
+  // checkout redirects back by itself.
+  if (res.data.kind === "checkout") {
+    if (res.data.razorpay)
+      redirect(
+        `/settings/plan/pay?${new URLSearchParams({
+          sid: res.data.razorpay.subscriptionId,
+          key: res.data.razorpay.keyId,
+        })}`,
+      );
+    redirect(res.data.url);
+  }
   flash(
     true,
     res.data.when === "now"

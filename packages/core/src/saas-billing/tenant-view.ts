@@ -5,7 +5,7 @@ import type { AuthContext } from "../authz";
 import { AppError } from "../errors";
 import { parseInput } from "../validation";
 import { guard, nowOf, type CoreDeps } from "../tenancy/deps";
-import { listPrices } from "./service";
+import { listPrices, type CheckoutResult } from "./service";
 
 /**
  * The gym owner's billing page (apps/web, gym_app role): current plan, trial, period, prices and
@@ -177,13 +177,50 @@ export async function changeMySubscription(
     z.object({ priceId: z.uuid("Pick a plan.") }),
     raw,
   );
-  return callAdmin<
-    | { kind: "checkout"; url: string }
-    | { kind: "changed"; when: "now" | "cycle_end" }
-  >(transport, INTERNAL_PATHS.checkout, {
+  return callAdmin<CheckoutResult>(transport, INTERNAL_PATHS.checkout, {
     tenantId: ctx.tenantId,
     userId: ctx.userId,
     priceId,
+  });
+}
+
+const RAZORPAY_KEY_ID = /^rzp_(live|test)_[A-Za-z0-9]{6,32}$/;
+const RAZORPAY_SUBSCRIPTION_ID = /^sub_[A-Za-z0-9]{6,32}$/;
+
+/**
+ * The Razorpay Checkout page in the gym app (after changeMySubscription returned `razorpay`).
+ * Opens checkout only for this gym's own pending subscription; the key id is checked for shape
+ * (it is public). Paying here never marks anything paid: Plan & usage asks Razorpay, and the
+ * verified webhook issues the bill.
+ */
+export async function getMyRazorpayCheckout(
+  deps: CoreDeps,
+  ctx: AuthContext,
+  raw: unknown,
+) {
+  await guard(deps, ctx, { permission: "subscription.manage" });
+  const { sid, key } = parseInput(
+    z.object({
+      sid: z.string().regex(RAZORPAY_SUBSCRIPTION_ID, "Unknown payment."),
+      key: z.string().regex(RAZORPAY_KEY_ID, "Unknown payment."),
+    }),
+    raw,
+  );
+  return withTenant(deps.db, ctx.tenantId, async (tx) => {
+    const sub = await tx.tenantSubscription.findUnique({
+      where: { tenantId: ctx.tenantId },
+      include: { plan: true },
+    });
+    if (!sub || sub.providerSubscriptionId !== sid)
+      throw new AppError("NOT_FOUND", "This payment isn't open any more.");
+    const pendingPlan = sub.pendingPlanId
+      ? await tx.saasPlan.findUnique({ where: { id: sub.pendingPlanId } })
+      : null;
+    return {
+      keyId: key,
+      subscriptionId: sid,
+      planName: (pendingPlan ?? sub.plan).name,
+    };
   });
 }
 
