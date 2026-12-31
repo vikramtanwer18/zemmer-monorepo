@@ -5,6 +5,16 @@ Never mark something complete that is mocked, partial, or untested.
 
 Last updated: 2026-12-25, marketing-website leads + visitor analytics in the platform console. 2026-12-20, visual automation workflow builder (no JSON for staff); live automation test on the system gym. 2026-12-19, first live WhatsApp (Meta Cloud API) test + fixes. 2026-12-17, Hostinger shared-VPS (host nginx) mode added. 2026-12-16, Hostinger VPS deployment kit + guide verified locally (Claude Code). Before that 2026-11-23, sign-up by email code + new auth pages; sign-up email fix; Zemmer logo kit applied; email switched to Resend; public plans API added (Claude Code)
 
+## Next.js 16.4.3 → 16.4.6 security patch (2026-12-31) — done, tested
+
+- `apps/web` and `apps/admin` move to `next@16.4.6`. 16.4.3 was affected by 7 moderate advisories (all
+  `<=16.4.4`: GHSA-mfr8-8qww-v76h, GHSA-vc7v-qv4w-wrv8, GHSA-7qx7-33qx-rqx2, GHSA-f3mh-rxg3-f5g2,
+  GHSA-pc58-hwjq-p385, GHSA-rhh4-g77r-r9qj, GHSA-vvgp-ww4w-46vf). Stayed on the 16.4 line (patch only), not 16.5.
+- Evidence: `turbo check-types --filter=web --filter=admin` 10/10; `next build` web and admin pass on the
+  first run with no "known security vulnerability" notice; `pnpm test` 7/7 tasks.
+- Local note: with `core.autocrlf=true`, a CRLF working copy of `docs/PERMISSIONS.md` fails the drift test
+  (content is identical; CRLF vs LF). Fix locally with `sed -i 's/\r$//' docs/PERMISSIONS.md`.
+
 ## Buttons: hand cursor everywhere, spinner while an action runs (2026-12-31) — done, tested
 
 - `@gym/ui` `Button` is now a client component: a `type="submit"` button shows the spinner and `aria-busy`
