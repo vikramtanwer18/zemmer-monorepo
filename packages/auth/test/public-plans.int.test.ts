@@ -26,32 +26,32 @@ describe("public price list", () => {
     const res = await listPublicPlans(app, new Date("2026-11-21T00:00:00Z"));
     expect(res.plans.map((p) => p.code)).toEqual(["starter", "growth", "pro"]); // cheapest first
     expect(res.taxInclusive).toBe(true);
-    expect(res.trial).toEqual({ days: 14, planCode: "starter" });
+    expect(res.trial).toEqual({ days: 14, planCode: "growth" });
     const growth = res.plans.find((p) => p.code === "growth")!;
     expect(
       growth.prices.map((p) => [p.cycle, p.amountMinor, p.savingsPercent]),
     ).toEqual([
-      // 2026-11-28 prices: ₹799 a month; 6 months 10% off, yearly 20% off.
+      // 2026-12-31 prices: ₹799 a month, ₹4,314 for 6 months (10% off), ₹7,999 a year.
       ["MONTHLY", 79_900, 0],
-      ["HALF_YEARLY", 431_460, 10],
-      ["YEARLY", 767_040, 20],
+      ["HALF_YEARLY", 431_400, 10],
+      ["YEARLY", 799_900, 17],
     ]);
     expect(growth.prices[2]).toMatchObject({
-      display: "₹7,670.40",
-      monthlyEquivalentMinor: 63_920,
-      monthlyEquivalentDisplay: "₹639.20",
+      display: "₹7,999.00",
+      monthlyEquivalentMinor: 66_658,
+      monthlyEquivalentDisplay: "₹666.58",
     });
     expect(
       res.plans.map(
         (p) => p.prices.find((c) => c.cycle === "MONTHLY")!.amountMinor,
       ),
-    ).toEqual([49_900, 79_900, 99_900]);
+    ).toEqual([49_900, 79_900, 149_900]);
     const starter = res.plans.find((p) => p.code === "starter")!;
     const f = (key: string) => starter.features.find((x) => x.key === key);
     expect(f("members.max")).toMatchObject({
       type: "QUOTA",
-      value: 300,
-      display: "300",
+      value: 150,
+      display: "150",
       label: "Active members",
       status: "available",
     });
@@ -59,13 +59,16 @@ describe("public price list", () => {
       type: "BOOLEAN",
       value: false,
       display: "Not included",
-    }); // catalogue default
+    });
     expect(f("classes.enabled")).toMatchObject({
       value: true,
       display: "Included",
     });
     // Sold on plans but not built yet: never shown as working.
-    expect(f("expenses.enabled")).toMatchObject({
+    const pro = res.plans.find((p) => p.code === "pro")!;
+    expect(
+      pro.features.find((x) => x.key === "expenses.enabled"),
+    ).toMatchObject({
       value: true,
       status: "coming_soon",
       display: "Coming soon",
@@ -79,12 +82,13 @@ describe("public price list", () => {
 
   it("shows only the latest ACTIVE version, never drafts, retired plans or internal ids", async () => {
     const v1 = await owner.saasPlan.findFirstOrThrow({
-      where: { code: "growth", version: 1 },
+      where: { code: "growth", status: "ACTIVE" },
+      orderBy: { version: "desc" },
     });
     const v2 = await owner.saasPlan.create({
       data: {
         code: "growth",
-        version: 2,
+        version: v1.version + 1,
         name: "Growth Plus",
         status: "ACTIVE",
         currency: "INR",
@@ -116,11 +120,8 @@ describe("public price list", () => {
         currency: "INR",
       },
     });
-    await owner.saasPlan.update({
-      where: {
-        id: (await owner.saasPlan.findFirstOrThrow({ where: { code: "pro" } }))
-          .id,
-      },
+    await owner.saasPlan.updateMany({
+      where: { code: "pro" },
       data: { status: "RETIRED" },
     });
 

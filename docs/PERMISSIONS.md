@@ -108,3 +108,5 @@ Every platform user signs in with email + password and a mandatory email OTP.
 | `platform.billing.manage` | Platform payment account, plan prices, trial extensions and comps | ✓ |  |
 | `platform.announcements.manage` | Publish announcements to gyms | ✓ |  |
 | `platform.system.view` | See system health, queues and failed jobs (and retry them) | ✓ | ✓ |
+| `platform.website.view` | See marketing-website leads (demo and contact requests) and visitor analytics | ✓ | ✓ |
+| `platform.website.manage` | Update marketing-website leads: status and notes | ✓ |  |

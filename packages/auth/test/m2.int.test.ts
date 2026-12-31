@@ -108,7 +108,7 @@ async function makeGym(
     { gymName: name, stateCode, branchName: `${name} Main`, timezone },
   );
   // Generous plan so quotas don't interfere.
-  await owner.$executeRaw`UPDATE platform.tenant_subscription SET plan_id = (SELECT id FROM platform.saas_plan WHERE code = 'pro') WHERE tenant_id = ${tenantId}::uuid`;
+  await owner.$executeRaw`UPDATE platform.tenant_subscription SET plan_id = (SELECT id FROM platform.saas_plan WHERE code = 'pro' AND status = 'ACTIVE' ORDER BY version DESC LIMIT 1) WHERE tenant_id = ${tenantId}::uuid`;
   const branchId = await withTenant(
     app,
     tenantId,

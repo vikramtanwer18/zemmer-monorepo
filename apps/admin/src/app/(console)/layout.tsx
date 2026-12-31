@@ -38,6 +38,18 @@ const NAV: (NavItem & { permission: PlatformPermissionKey })[] = [
     permission: "platform.billing.view",
   },
   {
+    href: "/website/leads",
+    label: "Website leads",
+    icon: "leads",
+    permission: "platform.website.view",
+  },
+  {
+    href: "/website/traffic",
+    label: "Website visitors",
+    icon: "reports",
+    permission: "platform.website.view",
+  },
+  {
     href: "/announcements",
     label: "Announcements",
     icon: "bell",

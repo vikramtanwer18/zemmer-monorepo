@@ -53,7 +53,7 @@ test("owner signup → email code → set up gym → trial dashboard", async ({
     page.getByRole("heading", { name: "Welcome, Asha Owner" }),
   ).toBeVisible();
   await expect(
-    page.getByText(/Free trial of the Starter plan: 1[34] days left/),
+    page.getByText(/Free trial of the Growth plan: 1[34] days left/),
   ).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Staff" })).toBeVisible();

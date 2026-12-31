@@ -3,7 +3,123 @@
 Update this file at the end of every session with **evidence** (commands you ran and their results).
 Never mark something complete that is mocked, partial, or untested.
 
-Last updated: 2026-12-20, visual automation workflow builder (no JSON for staff); live automation test on the system gym. 2026-12-19, first live WhatsApp (Meta Cloud API) test + fixes. 2026-12-17, Hostinger shared-VPS (host nginx) mode added. 2026-12-16, Hostinger VPS deployment kit + guide verified locally (Claude Code). Before that 2026-11-23, sign-up by email code + new auth pages; sign-up email fix; Zemmer logo kit applied; email switched to Resend; public plans API added (Claude Code)
+Last updated: 2026-12-25, marketing-website leads + visitor analytics in the platform console. 2026-12-20, visual automation workflow builder (no JSON for staff); live automation test on the system gym. 2026-12-19, first live WhatsApp (Meta Cloud API) test + fixes. 2026-12-17, Hostinger shared-VPS (host nginx) mode added. 2026-12-16, Hostinger VPS deployment kit + guide verified locally (Claude Code). Before that 2026-11-23, sign-up by email code + new auth pages; sign-up email fix; Zemmer logo kit applied; email switched to Resend; public plans API added (Claude Code)
+
+## New SaaS pricing and plan features (2026-12-31) — done, tested (not yet on production)
+
+Source: the owner's "Zemmer_Pricing_Plans new.docx" plus answers to the gaps (DECISIONS.md D-10 amendment 2026-12-31).
+Migration `20261231090000_pricing_2027_plans` publishes a **new version** of starter, growth and pro (latest + 1,
+ACTIVE) with 3 prices and all 20 feature values, writes a `plan.published` platform audit row per plan, and sets
+`trial.plan_code` to `growth`. Gyms already subscribed stay on their version (features and Razorpay price). The
+older versions stay ACTIVE so renewals keep working; only the newest version is sold (checkout, plan page, public
+price list). Razorpay plans are created from the new prices at the first checkout or Admin → Billing → Setup →
+"Create plans in Razorpay"; nothing to do in the Razorpay dashboard (don't delete the old plans).
+
+| | Starter | Growth | Pro |
+|---|---|---|---|
+| Monthly · 6 months · yearly | ₹499 · ₹2,694 · ₹4,999 | ₹799 · ₹4,314 · ₹7,999 | ₹1,499 · ₹8,094 · ₹14,999 |
+| Branches · members · staff | 1 · 150 · 2 | 1 · 500 · 5 | 10 · unlimited · unlimited |
+| WhatsApp / AI questions a month | — / — | 2,000 / 50 | 5,000 / 300 |
+| Modules | classes, online payments | + Copilot, CRM, WhatsApp, automation, PT, workouts, nutrition, rewards, advanced reports | + expenses, POS, inventory (coming soon) |
+
+- Owner's choices: plan-card limits (not the comparison table, which differed), keep the 6-month cycle at 10% off
+  (rounded down to the rupee), coming-soon modules on Pro only, trial on Growth.
+- Not features in the system (website copy only): support levels, setup help, "multi-branch dashboard",
+  "branch comparison", exports, freeze/transfer. Multi-branch screens follow `branches.max`.
+- Dev DB: applied with `pnpm db:deploy`; starter is v5 there (old test drafts v2–v4), growth and pro v2.
+- Tests: int tests that picked a plan by code alone now pick the latest ACTIVE version; tests that relied on old
+  values (Growth without nutrition or Copilot, new gyms on Starter, 300 members, 20% yearly saving) updated.
+  `packages/auth` int **178/178** (`vitest.int.config.ts`, DB URLs on 127.0.0.1 — see Known issues), auth `tsc`
+  and lint clean. e2e: `m1-saas-core` expects "Free trial of the Growth plan" (not run this session).
+- Marketing site: `content/plans.snapshot.json` regenerated with `pnpm plans:snapshot` from the new list; site
+  unit tests 102/102.
+- Production: run `pnpm db:deploy`, then Admin → Billing → Setup → "Create plans in Razorpay", then the website's
+  `POST /api/revalidate` (or wait for its cache).
+- Known issue (machine, not code): on this PC `localhost:5432` (IPv6 `::1`) resets connections from Node while
+  `127.0.0.1:5432` works; Prisma CLI is unaffected. Dev servers using `localhost` URLs may fail to reach Postgres
+  until Docker Desktop is restarted or the URLs use 127.0.0.1.
+
+## Website visitors: location + IP with the visitor's permission (2026-12-26) — done, tested
+
+The website (zemmer-webapp) shows a small "Share your location?" card 3 s after the first page load. The browser's
+permission dialog opens only after "Allow location". Then the position (rounded to 3 decimals, about 100 m), accuracy
+and the visitor's **IP address** go to `POST /api/public/v1/website/locations` → `platform.website_location_share`
+(migration `20261226090000_website_location_share`, RLS gym_platform only). IPs are stored **only** for these
+visitors; page views still hold none. Place names (area, city, state, country, PIN) come from OpenStreetMap
+Nominatim (`packages/integrations/src/geo`, 4 s timeout, max one call a second, identifying User-Agent, never throws;
+`WEBSITE_GEOCODER=off` stores coordinates only). That day's page views from the same visitor (before and after) get
+the place, so Countries/Cities improve. Console: "Visitors who shared their location" on `/website/traffic` (place,
+PIN, map link, accuracy, IP, device, page). "No thanks" is not asked again for 30 days; once allowed, the position
+is sent at most once a day while the browser still grants it.
+
+- Website security header changed: `Permissions-Policy: geolocation=()` → `geolocation=(self)` (own pages only;
+  camera/microphone still off). Without it the browser blocks location.
+- Evidence: integrations `test/geo.test.ts` 2/2; core website 15/15; `website.int.test.ts` 8/8 (new: stores rounded
+  position + IP + place and fills same-day views; works without geocoder; rejects lat 91; skips bots; `gym_app`
+  refused); `turbo check-types` 9/9; eslint clean (admin, core, integrations, env, auth); website `typecheck` + `lint`
+  (copy check) pass. Live: fake position near Hawa Mahal → "Ramganj, Jaipur, Rajasthan, IN, PIN 302001" with IP
+  (`::1` on localhost), shown in the console.
+- To do (owner): add location + IP collection to the website privacy policy (`/legal/privacy`).
+
+## Show/hide password eye (2026-12-26) — done, tested
+
+`FormField` in `packages/ui/src/form-field.tsx` adds an eye button to every `type="password"` field: staff and member
+sign-in/sign-up/reset, member profile, platform admin sign-in/reset, and secret fields (Razorpay secrets, WhatsApp
+token, AI key). The button is `type="button"` (never submits), `aria-pressed`, `aria-controls`; its name ("Show
+password" / "Hide password", after the field label) is visually hidden text, so `getByLabel("Password")` still finds
+only the input. Edge's own reveal icon is hidden to avoid two eyes. Evidence: `packages/ui` vitest 17/17 (new
+`form-field.test.tsx`), eslint clean, `turbo check-types` web/admin/ui 10/10; live on :3000 and :3001 sign-in
+(desktop + 390 px): click shows the text, value kept, click again hides.
+
+## Marketing website leads + visitor analytics in the platform console (2026-12-25) — done, tested
+
+The Zemmer website (separate repo `zemmer-webapp`) now stores its "Book a demo" / contact / notify-me leads and its
+page views in the platform, and operators see them in apps/admin under **Website leads** and **Website visitors**.
+
+- **Data** (migration `20261225090000_website_leads_and_visits`, additive): `platform.website_lead`,
+  `platform.website_visit`. Platform data, not tenant data (no `tenantId`); RLS `platform_all` for `gym_platform`
+  only; `gym_app` has no grant (tested). Visits store **no IP and no cookie id**: `visitor_hash` = HMAC(daily random
+  salt in Redis, kept 2 days; IP + user agent), so it counts daily visitors and can't link days.
+- **Ingest** (`packages/core/src/website/ingest.ts`, routes `apps/admin/src/app/api/public/v1/website/{leads,visits}`):
+  server-to-server from the website, `Authorization: Bearer WEBSITE_INGEST_KEY` (timing-safe compare; unset key → 503),
+  20 KB cap, Zod at the boundary, `idempotency-key` dedupe for leads, bots/crawlers/link previews skipped, bodies never
+  logged (validation errors return field names only).
+- **Location/device**: the website reads its host's geo headers (Vercel `x-vercel-ip-country/-country-region/-city`,
+  Cloudflare `cf-ipcountry`/`cf-ipcity`/`cf-region`) and forwards the browser user agent; device/OS/browser parsed in
+  `packages/core/src/website/user-agent.ts` (no dependency). **Without such headers (localhost, plain nginx/VPS
+  hosting) location shows "Unknown"** — device, OS, browser, source and pages still work.
+- **Console**: `/website/leads` (stat cards, search, status/form filters, pagination), `/website/leads/[id]` (request,
+  where they came from, consent, follow-up status + notes, earlier requests from the same email), `/website/traffic`
+  (7/30/90 days: visitors today, visitors, page views, pages per visitor, leads + rate; visitors-per-day chart with
+  hover + table view; countries, cities, devices, OS, browsers, sources, top pages; latest 25 visits).
+- **Permissions** (new): `platform.website.view` (Super Admin + Support), `platform.website.manage` (Super Admin;
+  status/notes, audited as `website_lead.updated` without the note text). `docs/PERMISSIONS.md` regenerated.
+- **Env**: `WEBSITE_INGEST_KEY` (admin, optional, ≥32 chars, dev placeholder refused in production; in
+  `.env.example`, `.env`, `turbo.json`). Website side: `WEBSITE_INGEST_URL` + `WEBSITE_INGEST_KEY`.
+- **Website changes** (zemmer-webapp, uncommitted): `lib/platform/ingest.ts`, `app/api/visit/route.ts` (beacon
+  endpoint, answers 204 at once, forwards with `after()`), `components/layout/visit-beacon.tsx` (sendBeacon per page
+  incl. client navigation), `lib/leads/submit.ts` (lead also stored in the console; email to LEAD_INBOX unchanged).
+
+Evidence (2026-12-25):
+- `pnpm exec vitest run src/website` (core): 15/15; full core unit suite 289/289; auth unit 28/28 (permission matrix
+  test updated for Support's new view key).
+- `vitest --config vitest.int.config.ts test/website.int.test.ts test/m6.int.test.ts`: 23/23 (new website file: 6 —
+  idempotent lead, list/search/counts, Support can't edit + audit without notes, validation/forbidden, visit counting
+  without IPs + bot skip + breakdowns + own-site referrer ignored, different id next day, `gym_app` refused).
+- `turbo check-types` (admin, web, worker, core, auth, env): 11/11. ESLint clean for admin, core, auth, env.
+- `turbo build --filter=admin`: passes (new routes listed). `pnpm format:check`: only `my-day-demo/index.html`
+  (pre-existing, untouched).
+- E2E (admin production build on :3006, `EMAIL_PROVIDER=file`): `e2e/website.spec.ts` + `e2e/smoke.spec.ts` 7/7.
+- Live: website dev (:3113, email off) → phone visitor home→pricing and laptop demo form → rows in
+  `platform.website_lead` / `website_visit` with UTM, device, OS, browser; screenshots checked (desktop + 390 px,
+  no overflow).
+
+Known issues / not done:
+- `@gym/ui` lint warning in `src/router-link.tsx` ("Cannot create components during render") — pre-existing, not
+  touched here. zemmer-webapp `tests/unit/plans-derive.test.ts` fails on main without these changes (price snapshot).
+- No retention purge for `website_visit` yet (suggest deleting rows older than 13 months in the worker).
+- Location on non-Vercel/Cloudflare hosting needs a GeoIP source (e.g. nginx GeoIP2 headers) — not added.
+- The dev DB holds a few test leads/visits from the checks (example.com emails, "E2E Gym …").
 
 ## Visual automation workflow builder (2026-12-20) — done, tested
 

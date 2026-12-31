@@ -158,6 +158,12 @@ Installable PWA first (apps/web member route group), mobile-first. All member fe
 - **Plan changes:** an in-place change (PATCH) when Razorpay allows it. Razorpay refuses it for UPI and eMandate, so then the current subscription ends at the period end and a new one on the new plan starts right after, which the owner authorises.
 - **Missed webhooks:** the state is also read from Razorpay, hourly and when the owner opens Plan & usage. SaaS bills are still issued from the `subscription.charged` webhook.
 
+**Amendment (2026-12-31, product owner): new prices and plan features** ("Zemmer_Pricing_Plans new.docx"). Replaces the 2026-11-28 prices for new sales; published as a new version of each plan by migration `20261231090000_pricing_2027_plans`, so gyms already subscribed keep their version and price.
+- **Prices (GST included), monthly · 6 months · yearly:** Starter ₹499 · ₹2,694 · ₹4,999; Growth ₹799 · ₹4,314 · ₹7,999; Pro ₹1,499 · ₹8,094 · ₹14,999. The 6-month cycle stays at 10% off (rounded down to the rupee); yearly is the document's price (about 17% off).
+- **Limits** (the plan cards, where the document's comparison table differed): Starter 1 branch, 150 members, 2 staff. Growth 1 branch, 500 members, 5 staff, 2,000 WhatsApp messages and 50 Copilot questions a month. Pro 10 branches, unlimited members and staff, 5,000 WhatsApp messages and 300 Copilot questions a month.
+- **Features:** every plan has classes and online payments. Growth and Pro add Copilot, CRM, WhatsApp, automation, personal training, workouts, nutrition, rewards and advanced reports. Expenses, POS and inventory (coming soon) are Pro only.
+- **Trial:** new gyms trial on **Growth** (was Starter).
+
 ## D-11 GST and invoicing — Accepted
 
 - Tenant setting: GST-registered **or** unregistered (per branch override allowed if branches have different GSTINs).

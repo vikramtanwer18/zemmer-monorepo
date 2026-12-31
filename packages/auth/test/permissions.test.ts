@@ -126,13 +126,14 @@ describe("tenant permission matrix", () => {
 });
 
 describe("platform permission matrix", () => {
-  it("support can view, open support sessions and see billing/system health; no changes", () => {
+  it("support can view, open support sessions and see billing/system health and website leads/visitors; no changes", () => {
     expect([...platformPermissionsFor("SUPPORT")].sort()).toEqual(
       [
         "platform.support.access",
         "platform.tenants.view",
         "platform.billing.view",
         "platform.system.view",
+        "platform.website.view",
       ].sort(),
     );
   });

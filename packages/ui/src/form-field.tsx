@@ -1,7 +1,9 @@
 "use client";
 
+import { Eye, EyeOff } from "lucide-react";
 import {
   useId,
+  useState,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -101,6 +103,27 @@ export function FormField({
   const formError = useFieldError(name);
   const shown = error ?? formError;
   const ids = useFieldIds(id, hint, shown);
+  const isPassword = props.type === "password";
+  const [revealed, setRevealed] = useState(false);
+  const input = (
+    <input
+      id={ids.inputId}
+      name={name}
+      required={required}
+      aria-invalid={shown ? true : undefined}
+      aria-describedby={ids.describedBy}
+      className={cn(
+        controlClass,
+        "h-10",
+        // Room for the eye button; Edge's own reveal button would make a second eye.
+        isPassword && "pr-10 [&::-ms-reveal]:hidden",
+        shown && "border-danger",
+        className,
+      )}
+      {...props}
+      type={isPassword && revealed ? "text" : props.type}
+    />
+  );
   return (
     <FieldShell
       label={label}
@@ -110,20 +133,33 @@ export function FormField({
       required={required}
       {...ids}
     >
-      <input
-        id={ids.inputId}
-        name={name}
-        required={required}
-        aria-invalid={shown ? true : undefined}
-        aria-describedby={ids.describedBy}
-        className={cn(
-          controlClass,
-          "h-10",
-          shown && "border-danger",
-          className,
-        )}
-        {...props}
-      />
+      {isPassword ? (
+        <div className="relative">
+          {input}
+          <button
+            type="button"
+            onClick={() => setRevealed((v) => !v)}
+            disabled={props.disabled}
+            aria-controls={ids.inputId}
+            aria-pressed={revealed}
+            title={revealed ? "Hide" : "Show"}
+            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-md text-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {/* Text, not aria-label: screen readers hear "Show password", and looking the field up by
+                its label ("Password") still finds only the input. */}
+            <span className="sr-only">
+              {revealed ? "Hide" : "Show"} {label.toLowerCase()}
+            </span>
+            {revealed ? (
+              <EyeOff className="size-4" aria-hidden />
+            ) : (
+              <Eye className="size-4" aria-hidden />
+            )}
+          </button>
+        </div>
+      ) : (
+        input
+      )}
     </FieldShell>
   );
 }

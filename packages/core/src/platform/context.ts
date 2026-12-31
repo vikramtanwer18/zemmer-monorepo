@@ -15,6 +15,9 @@ export const PLATFORM_PERMISSIONS = {
   "platform.announcements.manage": "Publish announcements to gyms",
   "platform.system.view":
     "See system health, queues and failed jobs (and retry them)",
+  "platform.website.view":
+    "See marketing-website leads (demo and contact requests) and visitor analytics",
+  "platform.website.manage": "Update marketing-website leads: status and notes",
 } as const;
 
 export type PlatformPermissionKey = keyof typeof PLATFORM_PERMISSIONS;

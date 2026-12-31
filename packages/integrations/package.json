@@ -8,7 +8,8 @@
     "./storage": "./src/storage/index.ts",
     "./payments": "./src/payments/index.ts",
     "./whatsapp": "./src/whatsapp/index.ts",
-    "./ai": "./src/ai/index.ts"
+    "./ai": "./src/ai/index.ts",
+    "./geo": "./src/geo/index.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",

@@ -730,9 +730,10 @@ describe("AI Copilot", () => {
   });
 
   it("402 without the plan feature or when the monthly quota is used; 403 without ai.use; 429 over the rate", async () => {
-    const growth = await makeGym("Cobalt", "growth");
+    // Starter has no Copilot (Growth and Pro do since the 2026-12-31 pricing).
+    const starter = await makeGym("Cobalt", "starter");
     await expectCode(
-      askCopilot(deps, fakeAi, growth.ctx, {
+      askCopilot(deps, fakeAi, starter.ctx, {
         question: "Which memberships expire this week?",
       }),
       "ENTITLEMENT_REQUIRED",

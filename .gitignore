@@ -28,6 +28,7 @@ build
 dist
 
 
+
 # Debug
 npm-debug.log*
 yarn-debug.log*
@@ -55,3 +56,23 @@ apps/web/ai-evals/results/
 
 # Playwright MCP browser tool output (snapshots, screenshots)
 .playwright-mcp/
+
+# Business documents, decks, videos and archives never go to GitHub (keep them in Drive)
+sales/
+*.pdf
+*.doc
+*.docx
+*.ppt
+*.pptx
+*.xls
+*.xlsx
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.m4v
+*.zip
+*.rar
+*.7z
+*.psd

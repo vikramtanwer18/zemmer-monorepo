@@ -169,12 +169,15 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<
     "platform.billing.manage",
     "platform.announcements.manage",
     "platform.system.view",
+    "platform.website.view",
+    "platform.website.manage",
   ],
   SUPPORT: [
     "platform.tenants.view",
     "platform.support.access",
     "platform.billing.view",
     "platform.system.view",
+    "platform.website.view",
   ],
 };
 

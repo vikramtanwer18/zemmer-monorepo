@@ -433,6 +433,140 @@ model SupportSession {
 }
 
 // ===================================================================================
+// Platform: the Zemmer marketing website (zemmer.in). Its own leads and visits, sent
+// server-to-server by the website with WEBSITE_INGEST_KEY. Not tenant data.
+// ===================================================================================
+
+enum WebsiteLeadKind {
+  DEMO
+  CONTACT
+  NOTIFY
+
+  @@schema("platform")
+}
+
+enum WebsiteLeadStatus {
+  NEW
+  CONTACTED
+  DEMO_BOOKED
+  WON
+  LOST
+  SPAM
+
+  @@schema("platform")
+}
+
+/// A "Book a demo", contact or notify-me form from the marketing website.
+model WebsiteLead {
+  id              String            @id @default(uuid()) @db.Uuid
+  kind            WebsiteLeadKind
+  status          WebsiteLeadStatus @default(NEW)
+  /// The website's interest code, e.g. "demo", "founding", "contact:sales".
+  interest        String
+  name            String?
+  email           String
+  phone           String?
+  gymName         String?           @map("gym_name")
+  gymCity         String?           @map("gym_city")
+  branches        String?
+  approxMembers   String?           @map("approx_members")
+  preferredSlot   String?           @map("preferred_slot")
+  topic           String?
+  plan            String?
+  message         String?
+  consentText     String            @map("consent_text")
+  consentAt       DateTime          @map("consent_at")
+  sourcePage      String            @map("source_page")
+  landingPage     String?           @map("landing_page")
+  referrer        String?
+  utmSource       String?           @map("utm_source")
+  utmMedium       String?           @map("utm_medium")
+  utmCampaign     String?           @map("utm_campaign")
+  utmTerm         String?           @map("utm_term")
+  utmContent      String?           @map("utm_content")
+  /// Where the visitor was when they sent the form (from the website host's geo headers).
+  country         String?
+  region          String?
+  city            String?
+  deviceType      String?           @map("device_type")
+  os              String?
+  browser         String?
+  /// Operator notes (e.g. "called, demo on Monday").
+  notes           String?
+  /// The website's idempotency key: a retried send never makes a second lead.
+  idempotencyKey  String?           @unique @map("idempotency_key")
+  statusChangedAt DateTime?         @map("status_changed_at")
+  statusChangedBy String?           @map("status_changed_by") @db.Uuid
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([email])
+  @@map("website_lead")
+  @@schema("platform")
+}
+
+/// One page view on the marketing website. No IP, no cookie id: `visitorHash` is a keyed hash
+/// of IP + browser that changes every day, so it counts daily visitors and can't follow anyone.
+model WebsiteVisit {
+  id           String   @id @default(uuid()) @db.Uuid
+  occurredAt   DateTime @default(now()) @map("occurred_at")
+  /// The India (Asia/Kolkata) calendar day of the visit, for daily totals.
+  day          DateTime @db.Date
+  visitorHash  String   @map("visitor_hash")
+  path         String
+  referrerHost String?  @map("referrer_host")
+  utmSource    String?  @map("utm_source")
+  utmMedium    String?  @map("utm_medium")
+  utmCampaign  String?  @map("utm_campaign")
+  country      String?
+  region       String?
+  city         String?
+  /// desktop | mobile | tablet | unknown
+  deviceType   String   @map("device_type")
+  os           String?
+  browser      String?
+
+  @@index([day])
+  @@index([occurredAt])
+  @@index([day, visitorHash])
+  @@map("website_visit")
+  @@schema("platform")
+}
+
+/// A visitor who pressed "Allow" on the website's location prompt and then allowed the browser's
+/// location permission. Only these visitors' IP address and position are stored (their consent).
+model WebsiteLocationShare {
+  id          String   @id @default(uuid()) @db.Uuid
+  occurredAt  DateTime @default(now()) @map("occurred_at")
+  /// India calendar day; with `visitorHash` it links to that day's page views.
+  day         DateTime @db.Date
+  visitorHash String   @map("visitor_hash")
+  path        String
+  /// Rounded to 3 decimals (about 100 m).
+  latitude    Float
+  longitude   Float
+  /// The browser's accuracy radius in metres.
+  accuracyM   Int?     @map("accuracy_m")
+  ip          String?
+  /// From reverse geocoding the position (OpenStreetMap); null when it was off or failed.
+  area        String?
+  city        String?
+  region      String?
+  country     String?
+  postcode    String?
+  deviceType  String   @map("device_type")
+  os          String?
+  browser     String?
+
+  @@index([occurredAt])
+  @@index([day, visitorHash])
+  @@map("website_location_share")
+  @@schema("platform")
+}
+
+// ===================================================================================
 // Tenant realm: global identity (no tenant_id, no RLS). One User per email (D-04).
 // ===================================================================================
 

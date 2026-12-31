@@ -16,6 +16,7 @@
     "./validation": "./src/validation/index.ts",
     "./tenancy": "./src/tenancy/index.ts",
     "./platform": "./src/platform/index.ts",
+    "./website": "./src/website/index.ts",
     "./platform-settings": "./src/platform-settings.ts",
     "./http": "./src/http/index.ts",
     "./billing": "./src/billing/index.ts",

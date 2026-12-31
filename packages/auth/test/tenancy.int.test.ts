@@ -152,8 +152,10 @@ beforeAll(async () => {
     ownerId: ownerB.id,
     main: await branchOf(b.tenantId),
   };
-  // Give A room for a second branch (starter allows 1).
+  // Give A room for a second branch (growth v1 allowed 3; the current starter and growth allow 1).
   await owner.$executeRaw`UPDATE platform.tenant_subscription SET plan_id = (SELECT id FROM platform.saas_plan WHERE code = 'growth' AND version = 1) WHERE tenant_id = ${A.tenantId}::uuid`;
+  // B on the current Starter (new gyms trial on Growth): no CRM, one branch.
+  await owner.$executeRaw`UPDATE platform.tenant_subscription SET plan_id = (SELECT id FROM platform.saas_plan WHERE code = 'starter' AND status = 'ACTIVE' ORDER BY version DESC LIMIT 1) WHERE tenant_id = ${B.tenantId}::uuid`;
   const ctxA = await ctxFor(A.ownerId, A.tenantId);
   A.second = (
     await createBranch(deps, ctxA, {

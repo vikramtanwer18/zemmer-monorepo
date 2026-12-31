@@ -273,6 +273,26 @@ export const internalSchema = z.object({
   PLATFORM_INTERNAL_SECRET: secret("PLATFORM_INTERNAL_SECRET"),
 });
 
+/**
+ * The marketing website (zemmer.in) sends its leads and page views to apps/admin with this key
+ * (`Authorization: Bearer …`). Unset: the website endpoints answer 503 and nothing is stored.
+ */
+export const websiteIngestSchema = z.object({
+  WEBSITE_INGEST_KEY: z
+    .string()
+    .min(
+      32,
+      "WEBSITE_INGEST_KEY must be at least 32 characters (openssl rand -hex 32)",
+    )
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  /**
+   * Place names for locations visitors share: "nominatim" sends the (rounded) coordinates to
+   * OpenStreetMap Nominatim; "off" stores coordinates only.
+   */
+  WEBSITE_GEOCODER: z.enum(["nominatim", "off"]).default("nominatim"),
+});
+
 /** Platform realm (apps/admin): a different secret from the tenant realm (D-03). */
 export const platformAuthSchema = z.object({
   ADMIN_AUTH_SECRET: secret("ADMIN_AUTH_SECRET"),
@@ -326,6 +346,7 @@ function checkSecrets(env: Record<string, unknown>, ctx: z.RefinementCtx) {
     "ADMIN_AUTH_SECRET",
     "DATA_ENCRYPTION_KEY",
     "PLATFORM_INTERNAL_SECRET",
+    "WEBSITE_INGEST_KEY",
   ]) {
     const value = env[key];
     if (typeof value === "string" && value.includes("dev-only")) {
@@ -387,6 +408,7 @@ export const adminEnvSchema = sharedSchema
   .extend(internalSchema.shape)
   .extend(whatsappSchema.shape)
   .extend(aiSchema.shape)
+  .extend(websiteIngestSchema.shape)
   .superRefine(refine);
 
 export const workerEnvSchema = sharedSchema

@@ -649,8 +649,9 @@ describe("nutrition (estimates with source and assumptions)", () => {
       (i) => i.id === r.id,
     )!;
     expect(fixed).toMatchObject({ kcal: 240, corrected: true });
-    // Growth plan: nutrition isn't included.
-    const b = await appMember(B, "Bina");
+    // Starter plan: nutrition isn't included (Growth has it since the 2026-12-31 pricing).
+    const starter = await makeGym("Cora", "starter");
+    const b = await appMember(starter, "Bina");
     await expectCode(myNutritionDay(deps, b.mctx), "ENTITLEMENT_REQUIRED");
   });
 });
